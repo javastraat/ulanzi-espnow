@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #include <Arduino.h>
 // serial_log.cpp — 8 KB ring-buffer serial capture.
 // Thread-safe via FreeRTOS spinlock (safe from both cores and WiFi task context).

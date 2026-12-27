@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #include <Arduino.h>
 // nvs_settings.cpp — NVS Preferences: load and save all user-configurable settings.
 #include "nvs_settings.h"
@@ -20,6 +27,7 @@ void loadWifiSlots() {
     wifiSlotSsid[i]  = p.getString(sk, i == 0 ? WIFI_SSID : "");
     wifiSlotPass[i]  = p.getString(pk, i == 0 ? WIFI_PASSWORD : "");
   }
+  wifiNeverSaved = !p.isKey("s0") && wifiSlotSsid[0].length() == 0;
   wifiApSsid     = p.getString("ap_ssid", "Ulanzi-AP");
   wifiApPassword = p.getString("ap_pass",  "ulanzi1234");
   wifiApChannel  = p.getUChar ("ap_ch",    1);

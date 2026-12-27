@@ -1,0 +1,79 @@
+Ulanzi UniversalMesh — Non-Commercial License
+
+Copyright (c) 2026 PD2EMC. All rights reserved, except as granted below.
+
+This license covers the Ulanzi UniversalMesh software: source code,
+compiled firmware, web interface, documentation and images in this
+repository ("the Software"), except the third-party components listed in
+THIRD_PARTY_NOTICES.md, which remain under their own licenses. The Software is built on
+UniversalMesh by Joerg Stephan, PD8JO, which is one of those components.
+
+
+1. FREE NON-COMMERCIAL USE FOR EVERYONE
+
+   Anyone may, free of charge, for non-commercial purposes:
+
+   a. use the Software on their own equipment;
+   b. study and modify the Software;
+   c. share the Software, original or modified, with others, free of
+      charge.
+
+
+2. CONDITIONS
+
+   a. Attribution: keep this copyright notice, this license and
+      THIRD_PARTY_NOTICES.md with every copy, and credit PD2EMC and UniversalMesh. Do not
+      remove the names or credits from the source code or the web
+      interface.
+   b. Share alike: modified versions may only be shared under this same
+      license, and their source code must be made available to the people
+      who receive them.
+   c. No passing off: do not present the Software, or a modified version,
+      as your own work or as an official version from the author.
+
+
+3. NO COMMERCIAL USE WITHOUT WRITTEN CONSENT
+
+   Any commercial use requires the prior written consent of the author,
+   PD2EMC. Without that consent, no one — including any manufacturer,
+   seller, reseller or distributor, in any country, and on any marketplace
+   or web shop — may:
+
+   a. sell, rent, license or otherwise charge for the Software or any
+      modified version of it;
+   b. sell or offer hardware (clocks, boards, kits or other devices) that
+      comes with the Software, or a modified version, installed, bundled,
+      or provided for download;
+   c. charge for installing, configuring or supporting the Software;
+   d. use the Software, its name, its descriptions or its documentation
+      to promote or advertise a commercial product.
+
+   For commercial licensing, contact the author through
+   https://github.com/javastraat/ulanzi-espnow
+
+   The author's consent does not cover the third-party components. The big
+   clock digits come from AWTRIX 3 and may not be used commercially, see
+   THIRD_PARTY_NOTICES.md.
+
+
+4. RADIO OPERATION
+
+   The Software uses WiFi and ESP-NOW radio on 2.4 GHz. You are responsible
+   for complying with your local radio regulations.
+
+
+5. TERMINATION
+
+   Anyone who breaks the terms of this license loses all rights granted by
+   it, automatically and without notice. Those rights only return with
+   the written consent of the author.
+
+
+6. NO WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+   ITS USE.

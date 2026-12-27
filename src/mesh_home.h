@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // UniversalMesh v2 Home channel. With a Home key the clock sends its readings encrypted, to the one coordinator that has
 // the same key. The key is set on the ESP-NOW page and lives only in NVS. Without a key the clock speaks v1.

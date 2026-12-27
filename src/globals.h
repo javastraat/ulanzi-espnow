@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // globals.h — Shared types, structs, enums, and extern declarations.
 // All variables declared extern here are DEFINED in ulanzi-espnow.ino.
@@ -218,6 +225,7 @@ extern String  wifiApPassword;
 extern uint8_t wifiApChannel;
 extern uint8_t wifiMaxRetries;   // per-slot: timeout = retries * 500 ms
 extern bool    softAPActive;
+extern bool    wifiNeverSaved;   // no network was ever saved on this clock
 
 // ── IP address scroll ─────────────────────────────────────────────────────────
 

@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #include <Arduino.h>
 // web_server.cpp — FreeRTOS web task, OTA + mDNS setup, page routes, and
 // static asset routes. API handlers are in web_handlers_*.cpp.
@@ -65,8 +72,12 @@ static void setupWebServer() {
     webServer.send_P(200, "text/html", PAGE_INFO);
   });
 
-  webServer.on("/espnow", HTTP_GET, []() {
+  webServer.on("/mesh", HTTP_GET, []() {
     webServer.send_P(200, "text/html", PAGE_ESPNOW);
+  });
+  webServer.on("/espnow", HTTP_GET, []() {   // the old address, for bookmarks
+    webServer.sendHeader("Location", "/mesh");
+    webServer.send(302, "text/plain", "");
   });
 
   webServer.on("/wifi", HTTP_GET, []() {

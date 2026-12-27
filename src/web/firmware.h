@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // ── Firmware page (/firmware) — mirrors system_firmware.h from the MMDVM hotspot ──
 // OTA settings and partition versions are filled in while the page is built.
@@ -436,5 +443,5 @@ function resetOtaSettings() {
 )JS";
 
   html += "</script>";
-  html += "</body></html>";
+  html += PAGE_FOOTER "</body></html>";
 }

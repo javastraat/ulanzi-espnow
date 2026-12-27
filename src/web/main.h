@@ -1,8 +1,15 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 #include "styles.h"
 #include "navigation.h"
 
-// ── Home page (/): display preview, clock, battery/sensors, ESP-NOW, POCSAG log ──
+// ── Home page (/): display preview, clock, battery/sensors, message counts and logs ──
 static const char PAGE_MAIN[] PROGMEM =
   "<!DOCTYPE html><html lang=\"en\">"
   "<head>"
@@ -45,7 +52,7 @@ static const char PAGE_MAIN[] PROGMEM =
   </div>
 
   <div class="card">
-    <h3>ESP-NOW</h3>
+    <h3>Messages</h3>
     <div class="metric"><span class="metric-label">DMR Received</span><span class="metric-value" id="dmr">-</span></div>
     <div class="metric"><span class="metric-label">POCSAG Received</span><span class="metric-value" id="poc">-</span></div>
     <div class="metric"><span class="metric-label">UniversalMesh Received</span><span class="metric-value" id="v2c">-</span></div>
@@ -182,8 +189,7 @@ poll();
 setInterval(poll,500);
 pollDisplay();
 </script>
-</body></html>
-)html";
+)html" PAGE_FOOTER "</body></html>";
 
 // ── Fullscreen live display page (/live) ──────────────────────────────────
 static const char PAGE_LIVE[] PROGMEM = R"rawliteral(
@@ -231,5 +237,4 @@ function poll(){
 }
 poll();
 </script>
-</body></html>
-)rawliteral";
+)rawliteral" PAGE_FOOTER "</body></html>";

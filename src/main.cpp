@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #include <Arduino.h>
 /*
  * ESP-NOW Receiver + Clock Display (Ulanzi TC001)
@@ -33,6 +40,7 @@
 #include "menu.h"
 #include "filesystem.h"
 #include "nvs_settings.h"
+#include "improv_wifi.h"
 #include "receiver.h"
 #include "sensor.h"
 #include "web_server.h"
@@ -57,6 +65,7 @@ String  wifiApPassword = "ulanzi1234";
 uint8_t wifiApChannel  = 1;  // SoftAP channel (1–13); set to your router's channel for best performance, or leave at 6 for widest compatibility with 2.4 GHz devices
 uint8_t wifiMaxRetries = 10;   // per-slot timeout = retries * 500 ms  (10 → 5 s)
 bool    softAPActive   = false;
+bool    wifiNeverSaved = false;
 
 // Display state
 DisplayMode   displayMode     = MODE_CLOCK;
@@ -356,6 +365,7 @@ void loop() {
   }
 #endif
 
+  improvLoop();
   loopButtons();
   loopMenu();
   loopBrightness();

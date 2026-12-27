@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 #include "styles.h"
 #include "navigation.h"
@@ -278,5 +285,4 @@ function clearAppMaker(){
   amUpdatePreview();
 })();
 </script>
-</body></html>
-)html";
+)html" PAGE_FOOTER "</body></html>";

@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 #include "styles.h"
 #include "navigation.h"
@@ -179,7 +186,7 @@ static const char PAGE_FILES[] PROGMEM =
     <h3>Message Icons</h3>
     <div style="padding:8px 0;border-bottom:1px solid var(--border-color)">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
-        <span class="metric-label">ESP-Now</span>
+        <span class="metric-label">Mesh / Pager</span>
         <img id="prev-poc" src="" alt="" style="height:24px;width:auto;image-rendering:pixelated;border-radius:2px;display:none">
       </div>
       <div style="display:flex;gap:6px">
@@ -569,5 +576,4 @@ loadFs();
 fbNavigate('/');
 loadIcons();
 </script>
-</body></html>
-)html";
+)html" PAGE_FOOTER "</body></html>";

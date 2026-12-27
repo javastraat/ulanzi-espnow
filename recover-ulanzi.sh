@@ -1,4 +1,7 @@
 #!/bin/bash
+# Ulanzi UniversalMesh
+# © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+# Free for everyone, no commercial use without the written consent of PD2EMC. See LICENSE.
 # Full recovery flash — writes bootloader + partition table + boot_app0 + firmware
 # Use this to recover a bricked or fresh Ulanzi TC001.
 

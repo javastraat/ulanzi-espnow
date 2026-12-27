@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // Shared CSS, theme-init script, and common JS — included by every page header.
 // Usage: embed COMMON_CSS inside a <style> tag, THEME_INIT_SCRIPT in <head>,

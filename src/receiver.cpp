@@ -1,9 +1,17 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #include <Arduino.h>
 // receiver.cpp — ESP-NOW receive callback, POCSAG processing, and receiver setup.
 #include "receiver.h"
 #include "globals.h"
 #include "buzzer.h"
 #include "sensor.h"
+#include "nvs_settings.h"
 #include "web_server.h"
 #include "display.h"
 #include <esp_wifi.h>
@@ -539,6 +547,16 @@ static void setupReceiverNetwork() {
   WiFi.mode(WIFI_STA);
   bool connected = false;
 
+  // Older versions had a network built in. The ESP32 remembers the last one it used: try that, or the clock
+  // would lose its WiFi with the update.
+  if (wifiNeverSaved) {
+    wifi_config_t last = {};
+    if (esp_wifi_get_config(WIFI_IF_STA, &last) == ESP_OK) {
+      wifiSlotSsid[0] = String((const char*)last.sta.ssid,     strnlen((const char*)last.sta.ssid,     sizeof(last.sta.ssid)));
+      wifiSlotPass[0] = String((const char*)last.sta.password, strnlen((const char*)last.sta.password, sizeof(last.sta.password)));
+    }
+  }
+
   for (int slot = 0; slot < WIFI_SLOT_COUNT && !connected; slot++) {
     if (wifiSlotSsid[slot].length() == 0) continue;
     WiFi.setHostname(mdnsName);  // must be set before begin() for DHCP + mDNS
@@ -559,6 +577,11 @@ static void setupReceiverNetwork() {
       WiFi.disconnect(true);
       delay(200);
     }
+  }
+
+  if (wifiNeverSaved) {
+    if (connected) saveWifiSlot(0, wifiSlotLabel[0], String(wifiSlotSsid[0]), String(wifiSlotPass[0]));
+    else           wifiSlotSsid[0] = wifiSlotPass[0] = "";
   }
 
   if (connected) {

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Ulanzi UniversalMesh
+# © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+# Free for everyone, no commercial use without the written consent of PD2EMC. See LICENSE.
 #
 # Firmware Build Script — Ulanzi TC001
 # Builds 4 MB and/or 8 MB firmware using PlatformIO.
@@ -11,6 +14,8 @@
 #   8 MB beta   → firmware/update_beta.bin   version_beta.txt
 #   4 MB normal → firmware/update_4mb.bin    version_4mb.txt
 #   4 MB beta   → firmware/update_beta_4mb.bin  version_beta_4mb.txt
+#   The normal versions also update the web flasher (docs/), which installs them over USB:
+#   https://javastraat.github.io/ulanzi-espnow/
 #
 
 set -e
@@ -69,10 +74,45 @@ copy_binary() {
     print_success "Binary → $dest"
 }
 
-git_commit() {
+# Web flasher: boot files and manifest for one flash size (8 or 4)
+update_flasher() {
+    local env="$1" size="$2" bin="$3" version_string="$4"
+    local boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+    mkdir -p docs/boot
+    # PlatformIO marks every bootloader as 4 MB. esptool corrects that while flashing, the browser doesn't,
+    # and an 8 MB clock would not start.
+    esptool --chip esp32 merge-bin -o "docs/boot/bootloader_${size}mb.bin" --flash-size "${size}MB" \
+        --target-offset 0x1000 0x1000 ".pio/build/${env}/bootloader.bin"
+    cp ".pio/build/${env}/partitions.bin" "docs/boot/partitions_${size}mb.bin"
+    cp "$boot_app0" docs/boot/boot_app0.bin
+    # Separate parts, so that the settings (0x9000) and files stay when someone updates.
+    # The name has to be the same as firmwareName() in src/improv_wifi.cpp.
+    cat > "docs/manifest_${size}mb.json" <<EOF
+{
+  "name": "Ulanzi UniversalMesh (${size} MB)",
+  "version": "${version_string}",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 30,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "boot/bootloader_${size}mb.bin", "offset": 4096 },
+        { "path": "boot/partitions_${size}mb.bin", "offset": 32768 },
+        { "path": "boot/boot_app0.bin", "offset": 57344 },
+        { "path": "https://raw.githubusercontent.com/javastraat/ulanzi-espnow/main/${bin}", "offset": 65536 }
+      ]
+    }
+  ]
+}
+EOF
+    print_success "Web flasher → $version_string (${size} MB)"
+}
+
+git_commit() {   # binary, version file, other files
     local bin="$1" ver="$2"
     [ "$NO_COMMIT" = true ] && return
-    git add "$bin" "$ver"
+    git add "$@"
     if ! git diff --cached --quiet; then
         git commit -m "firmware: $bin — $(cat $ver)"
         if [ "$NO_PUSH" = false ]; then git push && print_success "Pushed"; fi
@@ -96,7 +136,13 @@ build_one() {
     copy_binary "$env" "$bin"
     echo "$version_string" > "$ver" && print_success "Version → $ver"
     restore_config
-    git_commit "$bin" "$ver"
+    if [ "$suffix" = "$NORMAL_SUFFIX" ]; then
+        local size=8; [[ "$env" == *4mb ]] && size=4
+        update_flasher "$env" "$size" "$bin" "$version_string"
+        git_commit "$bin" "$ver" docs/boot "docs/manifest_${size}mb.json"
+    else
+        git_commit "$bin" "$ver"
+    fi
     print_success "Done: $bin"
 }
 
@@ -141,6 +187,7 @@ show_usage() {
     echo "  8 MB beta   → firmware/update_beta.bin"
     echo "  4 MB normal → firmware/update_4mb.bin"
     echo "  4 MB beta   → firmware/update_beta_4mb.bin"
+    echo "  Web flasher → docs/ (with the normal versions)"
 }
 
 trap 'print_error "Build failed!"; restore_config; exit 1' ERR

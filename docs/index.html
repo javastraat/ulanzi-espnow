@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ulanzi UniversalMesh - Web Flasher</title>
+<meta name="description" content="Install the Ulanzi UniversalMesh firmware on your Ulanzi TC001 pixel clock from your browser: clock, POCSAG pager messages, UniversalMesh, MQTT and Home Assistant.">
+<meta name="theme-color" content="#333333">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ulanzi UniversalMesh - Web Flasher">
+<meta property="og:description" content="Install the firmware on your Ulanzi TC001 pixel clock from your browser, no tools needed.">
+<meta property="og:url" content="https://javastraat.github.io/ulanzi-espnow/">
+<!-- Fixed version: newer ones can change how installing and erasing work -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<script>
+  // Theme (light / dark): the choice from the button, else the computer's own setting.
+  (function () {
+    var t = localStorage.getItem('theme');
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<style>
+  /* The clock's own colours (src/web/styles.h) */
+  :root { color-scheme: light; --bg: #f0f0f0; --card: #ffffff; --text: #333; --muted: #6c757d; --border: #dee2e6;
+          --card-inner: #f8f9fa; --bar: #333; --bar-text: #f2f2f2; --bar-hover: #555; --link: #007bff; --link-hover: #0056b3;
+          --code: #e9ecef; --warn-bg: #fff3cd; --warn-border: #ffc107; --info-bg: #e7f3ff; --info-border: #007bff;
+          --accent: #28a745; --esp-tools-button-color: #28a745; --esp-tools-button-text-color: #fff; }
+  [data-theme='dark'] { color-scheme: dark; --bg: #1a1a1a; --card: #2d2d2d; --text: #ffffff; --muted: #adb5bd; --border: #555;
+          --card-inner: #3a3a3a; --bar: #000; --bar-text: #f2f2f2; --bar-hover: #444; --link: #4da6ff; --link-hover: #66b3ff;
+          --code: #4f4f4f; --warn-bg: #3d3115; --warn-border: #d9a400; --info-bg: #1e3a5f; --info-border: #4da6ff; }
+  html { background: var(--bg); }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; margin: 0; padding: 0; line-height: 1.55;
+         background: var(--bg); color: var(--text); transition: background-color .3s, color .3s; }
+  a { color: var(--link); }
+  a:hover { color: var(--link-hover); }
+  .topbar { position: sticky; top: 0; z-index: 10; background: var(--bar); color: var(--bar-text); display: flex;
+            align-items: center; gap: 10px; padding: 8px 16px; }
+  .topbar img { width: 30px; height: 30px; }
+  .topbar span { font-weight: bold; flex: 1; }
+  #theme-btn { background: transparent; border: 1px solid var(--bar-hover); color: var(--bar-text); border-radius: 50%;
+               width: 38px; height: 38px; font-size: 1.1em; cursor: pointer; }
+  #theme-btn:hover { background: var(--bar-hover); }
+  /* The clock's pages: one block on the grey background, light cards inside */
+  .container { max-width: 860px; margin: 20px auto; background: var(--card); padding: 20px 24px; border-radius: 8px;
+               box-shadow: 0 2px 4px rgba(0,0,0,.1); box-sizing: border-box; }
+  @media (max-width: 900px) { .container { margin: 0 auto; border-radius: 0; padding: 16px; } }
+  /* Page heading: centred, the blue line under it */
+  header { text-align: center; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 2px solid #007bff; }
+  header img { width: 96px; height: 96px; border-radius: 10px; display: block; margin: 0 auto 8px; }
+  h1 { margin: 0 0 4px; }
+  .sub { margin: 0 0 12px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 auto; max-width: 640px; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: .8em; white-space: nowrap;
+          background: var(--card-inner); border: 1px solid var(--border); color: var(--text); }
+  .by { margin: 10px 0 0; font-size: .85em; color: var(--muted); }
+  .card { background: var(--card-inner); border: 1px solid var(--border); border-radius: 6px; padding: 15px 18px; margin: 15px 0; }
+  .card h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+  .card > strong:first-child { display: block; }
+  .step { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
+          border-radius: 50%; background: #007bff; color: #fff; font-size: .85em; font-weight: bold; }
+  .warn .step { background: #ffc107; color: #212529; }
+  .btn { display: block; width: 100%; padding: 12px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 15px;
+         font-weight: bold; transition: background-color .3s ease; }
+  .btn-success { background: #28a745; color: #fff; }
+  .btn-success:hover { background: #218838; }
+  .warn { border-color: var(--warn-border); border-left: 4px solid var(--warn-border); background: var(--warn-bg); }
+  .info { border-color: var(--info-border); border-left: 4px solid var(--info-border); background: var(--info-bg); }
+  .info p { margin: 8px 0 0; }
+  ol li, ul li { margin: 6px 0; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  [hidden] { display: none !important; }
+  select { font-size: 1em; padding: 8px; max-width: 100%; background: var(--card); color: var(--text);
+           border: 1px solid var(--border); border-radius: 6px; }
+  footer { margin-top: 24px; }
+  .footer-links { text-align: center; padding: 0 20px 10px; font-size: 12px; }
+  .footer-links a, .copyright a, .credits a { text-decoration: none; }
+  .footer-links a:hover, .copyright a:hover, .credits a:hover { text-decoration: underline; }
+  .copyright, .credits { text-align: center; padding: 0 20px 8px; color: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <img src="logo.svg" alt="" width="30" height="30">
+  <span>Ulanzi UniversalMesh &middot; Web Flasher</span>
+  <button id="theme-btn" onclick="toggleTheme()" title="Light / dark"></button>
+</div>
+
+<main class="container">
+<header>
+  <img src="logo.svg" alt="Ulanzi UniversalMesh logo" width="96" height="96">
+  <h1>Web Flasher</h1>
+  <p class="sub">New firmware for your Ulanzi TC001 pixel clock, straight from your browser.</p>
+  <div class="chips">
+    <span class="chip">Clock</span><span class="chip">Temperature / humidity</span><span class="chip">POCSAG pager messages</span>
+    <span class="chip">UniversalMesh</span><span class="chip">MQTT</span><span class="chip">Home Assistant</span>
+    <span class="chip">Custom apps</span><span class="chip">Icons</span>
+  </div>
+  <p class="by">by PD2EMC</p>
+</header>
+
+<div class="card">
+  <h3><span class="step">1</span>Which clock do you have?</h3>
+  <select id="board" onchange="pickBoard(this.value)">
+    <option value="8mb" selected>Ulanzi TC001 (8 MB flash)</option>
+    <option value="4mb">Own build with an ESP32 with 4 MB flash</option>
+  </select>
+</div>
+
+<div class="card warn">
+  <h3><span class="step">2</span>Before you start</h3>
+  <ul>
+    <li>Use <strong>Chrome or Edge</strong> on a computer, and a USB-C <strong>data</strong> cable (some cables only charge).</li>
+    <li>This <strong>replaces the firmware</strong> on the clock, also the original Ulanzi firmware. Want to be able to go back?
+        Make a <a href="#backup">backup</a> first.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3><span class="step">3</span>Connect and install</h3>
+  <ol>
+    <li>Connect the clock to your computer. You don't have to press any buttons.</li>
+    <li>Click the button below and pick the serial port of the clock.</li>
+    <li>Click <strong>Install</strong>. Does it ask to <strong>erase the device</strong>?
+      <ul>
+        <li><strong>First time</strong> with this firmware: tick the box.</li>
+        <li><strong>Updating</strong> this firmware: leave it empty. Your WiFi, settings and icons stay.</li>
+      </ul></li>
+  </ol>
+  <p>
+    <esp-web-install-button id="installer" manifest="manifest_8mb.json">
+      <button slot="activate" class="btn btn-success">&#128268; Connect and install</button>
+      <span slot="unsupported">Your browser can't do this. Please open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed">This page only works over https: <a href="https://javastraat.github.io/ulanzi-espnow/">javastraat.github.io/ulanzi-espnow</a></span>
+    </esp-web-install-button>
+  </p>
+  <p>Takes about two minutes. Don't unplug the clock while it is installing. It may beep loudly until it's done.</p>
+</div>
+
+<div class="card">
+  <h3><span class="step">4</span>Connect to your WiFi</h3>
+  <ol>
+    <li>After installing, the clock searches for WiFi networks. Pick yours and enter the password. It has to be a
+        <strong>2.4 GHz</strong> network.</li>
+    <li>The clock tries the network, restarts and shows its address. Click <strong>Visit Device</strong> to open its web page.</li>
+  </ol>
+  <p><em>No WiFi question, or it doesn't work?</em> Connect your phone or computer to the WiFi network <code>Ulanzi-AP</code>
+     (password <code>ulanzi1234</code>), open <code>http://192.168.4.1/wifi</code>, enter your WiFi and click
+     <strong>Save All &amp; Reboot</strong>.</p>
+</div>
+
+<div class="card">
+  <h3><span class="step">5</span>Make it yours</h3>
+  <ul>
+    <li><strong>Files</strong>: get icons from the LaMetric gallery by number, and choose where they are used.</li>
+    <li><strong>UniversalMesh</strong>: which messages the clock shows, and the Home key of your UniversalMesh coordinator.</li>
+    <li><strong>MQTT</strong>: connect it to Home Assistant.</li>
+    <li><strong>WiFi</strong> and <strong>Firmware</strong>: change the standard passwords of the access point and of
+        wireless updates. Everyone can read them in the source code.</li>
+    <li>Later updates don't need a cable: use <strong>Firmware &rarr; Online Update</strong> on the clock's web page.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Problems?</h3>
+  <ul>
+    <li><strong>A blue light keeps moving over the display:</strong> the clock has no time yet. It gets the time from its
+        clock chip, or from a POCSAG time message of an MMDVM hotspot or your mesh, not from the internet.</li>
+    <li><strong>No serial port in the list:</strong> try another cable first. On Windows you may need the
+        <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank">CH340 driver</a>.</li>
+    <li><strong>Can't connect:</strong> close other programs and browser tabs that use the serial port, unplug the clock,
+        plug it in again and retry.</li>
+    <li><strong>Clock keeps beeping, or the installation stopped halfway:</strong> plug it in again and install again.
+        Your settings and icons stay, as long as you don't tick "erase".</li>
+    <li><strong>Display stays dark:</strong> check that you picked the right flash size in step 1 and install again.</li>
+  </ul>
+</div>
+
+<div class="card info" id="backup">
+  <strong>Backup of the original firmware</strong>
+  <p>With <a href="https://docs.espressif.com/projects/esptool/" target="_blank">esptool</a> on the command line, before you install
+     anything. It takes about 15 minutes. <code>PORT</code> is the serial port of the clock, such as <code>COM3</code> or
+     <code>/dev/ttyUSB0</code>.</p>
+  <p>Save: <code>esptool --port PORT read-flash 0 0x800000 ulanzi-backup.bin</code><br>
+     Put back: <code>esptool --port PORT write-flash 0 ulanzi-backup.bin</code></p>
+  <p>Keep the file to yourself: it can contain your WiFi password.</p>
+</div>
+
+</main>
+
+<footer>
+  <div class="footer-links">
+    <a href="https://github.com/javastraat/ulanzi-espnow" target="_blank">GitHub Project</a> |
+    <a href="https://github.com/javastraat/UniversalMeshGui" target="_blank">UniversalMeshGui</a> |
+    <a href="https://javastraat.github.io/esp32_mmdvm_hotspot/" target="_blank">MMDVM Hotspot Web Flasher</a>
+  </div>
+  <div class="copyright">&copy; 2026 PD2EMC &middot; Built on
+    <a href="https://github.com/johestephan/UniversalMesh" target="_blank">UniversalMesh</a> by Joerg Stephan, PD8JO</div>
+  <div class="credits"><a href="https://github.com/javastraat/ulanzi-espnow/blob/main/LICENSE" target="_blank">Free for everyone, not for commercial use</a>.
+    Icons: <a href="https://developer.lametric.com/icons" target="_blank">LaMetric gallery</a>.
+    Flashing tool: <a href="https://esphome.github.io/esp-web-tools/" target="_blank">ESP Web Tools</a>.
+    Not made or supported by Ulanzi.</div>
+</footer>
+
+<script>
+  function pickBoard(size) {
+    document.getElementById('installer').setAttribute('manifest', 'manifest_' + size + '.json');
+  }
+  pickBoard(document.getElementById('board').value);
+
+  // Light / dark: the button's choice is remembered; without one the page follows the computer
+  function showThemeBtn() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var b = document.getElementById('theme-btn');
+    b.innerHTML = dark ? '&#9728;&#65039;' : '&#127769;';
+    b.title = dark ? 'Light mode' : 'Dark mode';
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#000000' : '#333333');
+  }
+  function toggleTheme() {
+    var t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('theme', t);
+    showThemeBtn();
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function (e) {
+    var t = localStorage.getItem('theme');
+    if (t === 'light' || t === 'dark') return;          // chosen by hand: keep it
+    document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+    showThemeBtn();
+  });
+  showThemeBtn();
+</script>
+
+</body>
+</html>

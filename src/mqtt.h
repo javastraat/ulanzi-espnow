@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // mqtt.h — MQTT + Home Assistant auto-discovery declarations.
 // Config globals are DEFINED in mqtt.cpp; NVS load/save is in nvs_settings.cpp.

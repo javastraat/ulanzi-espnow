@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // Shared navigation bar and inline LIVE modal for all three pages.
 //
@@ -5,6 +12,14 @@
 //   NAV_BAR          ← nav bar + More dropdown + active-tab JS
 //   NAV_LIVE_MODAL   ← fullscreen LIVE overlay (place right after NAV_BAR)
 // In the page <script> block also include: NAV_LIVE_JS
+
+// ── Footer ───────────────────────────────────────────────────────────────
+// The last thing on every page, right before </body>.
+
+#define PAGE_FOOTER \
+  "<footer style=\"text-align:center;padding:4px 16px 12px;font:12px Arial,sans-serif;color:var(--text-muted,#777)\">" \
+  "&copy; 2026 PD2EMC &middot; Built on <a href=\"https://github.com/johestephan/UniversalMesh\" target=\"_blank\" rel=\"noopener\" " \
+  "style=\"color:inherit;font:inherit;letter-spacing:0;text-decoration:underline\">UniversalMesh</a> by Joerg Stephan, PD8JO</footer>"
 
 // ── Nav bar ──────────────────────────────────────────────────────────────
 // Layout: [Brand] [Home] [More ▾ → Settings / System] ··· [► LIVE] [🌙]
@@ -23,7 +38,7 @@
       "<a href=\"/files\" class=\"nav-more-item\">Files-Icons</a>" \
       "<a href=\"/wifi\" class=\"nav-more-item\">WiFi</a>" \
       "<a href=\"/mqtt\" class=\"nav-more-item\">MQTT</a>" \
-      "<a href=\"/espnow\" class=\"nav-more-item\">ESP-NOW</a>" \
+      "<a href=\"/mesh\" class=\"nav-more-item\">UniversalMesh</a>" \
       "<a href=\"/settings\" class=\"nav-more-item\">Settings</a>" \
       "<a href=\"/serial\" class=\"nav-more-item\">Serial</a>" \
       "<a href=\"/info\" class=\"nav-more-item\">Info</a>" \

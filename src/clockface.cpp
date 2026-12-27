@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #include <Arduino.h>
 // clockface.cpp — Clock face renderers for the 32×8 LED matrix.
 // See clockface.h for the face index table.
@@ -6,6 +13,8 @@
 #include "display.h"   // setLED(), drawChar(), playFullscreenGifFrame()
 
 // ── Big-digit bitmaps (ported from AWTRIX3 Apps.cpp) ─────────────────────────
+// These digits and their positions in drawFaceBig() are adapted from AWTRIX 3 by Blueforcer,
+// https://github.com/Blueforcer/awtrix3, license CC BY-NC-SA 4.0, see THIRD_PARTY_NOTICES.md.
 // 6 pixels wide × 7 pixels tall. MSB-first encoding, 1 byte per row.
 // Rendering: bit=0 → draw color (digit pixel), bit=1 → leave black (background).
 // Entry 10 = ':', entry 11 = ' ' (blank, for blinking colon).

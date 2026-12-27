@@ -1,14 +1,21 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 #include "styles.h"
 #include "navigation.h"
 
-// ── ESP-NOW page (/espnow): POCSAG RIC settings ───────────────────────────
+// ── UniversalMesh page (/mesh): Home key, what to receive, RICs, messages ──
 static const char PAGE_ESPNOW[] PROGMEM =
   "<!DOCTYPE html><html lang=\"en\">"
   "<head>"
   "<meta charset=\"utf-8\">"
   "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-  "<title>Ulanzi ESP-NOW</title>"
+  "<title>Ulanzi UniversalMesh</title>"
   "<style>" COMMON_CSS "</style>"
   THEME_INIT_SCRIPT
   "</head><body>"
@@ -335,5 +342,4 @@ function saveRics(){
   }).catch(function(){});
 }
 </script>
-</body></html>
-)html";
+)html" PAGE_FOOTER "</body></html>";

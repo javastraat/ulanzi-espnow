@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
  
 // Firmware version
@@ -13,13 +20,13 @@
 
 
 // ============================================================
-// WiFi — default credentials for slot 1 (first boot / NVS not set).
-// Up to 6 networks can be configured via the web UI (/wifi).
-// If none connect, the clock starts a SoftAP for configuration.
+// WiFi — optional network for slot 1 if you build the firmware yourself.
+// Leave it empty in a release: everyone can read it here and in the .bin files.
+// Without a network the clock starts its own access point (/wifi page), and
+// the web flasher can set the WiFi over USB.
 // ============================================================
-#define WIFI_SSID     "TechInc"
-#define WIFI_PASSWORD "itoldyoualready"
-
+#define WIFI_SSID     ""
+#define WIFI_PASSWORD ""
 
 // ============================================================
 // Hostname & OTA

@@ -1,3 +1,10 @@
+/*
+ * Ulanzi UniversalMesh
+ * © 2026 PD2EMC · Built on UniversalMesh by Joerg Stephan, PD8JO
+ *
+ * Free for everyone, no commercial use without the written consent of PD2EMC.
+ * See LICENSE: https://github.com/javastraat/ulanzi-espnow
+ */
 #pragma once
 // WiFi configuration page — multi-slot networks + SoftAP settings.
 // Served dynamically so current status and slot data are embedded at request time.
@@ -346,5 +353,5 @@ function saveAll() {
 }
 )JS";
   html += "</script>";
-  html += "</div></body></html>";  // close .container
+  html += "</div>" PAGE_FOOTER "</body></html>";  // close .container
 }
