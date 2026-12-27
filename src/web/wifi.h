@@ -2,14 +2,14 @@
 // WiFi configuration page — multi-slot networks + SoftAP settings.
 // Served dynamically so current status and slot data are embedded at request time.
 
+#include "page_writer.h"
 #include "web/styles.h"
 #include "web/navigation.h"
 
-inline String getWifiPageHTML() {
-  String html;
-  html.reserve(32000);
+inline void sendWifiPage() {
+  PageWriter html;
 
-  html = "<!DOCTYPE html><html lang='en'><head>"
+  html += "<!DOCTYPE html><html lang='en'><head>"
          "<meta charset='UTF-8'>"
          "<meta name='viewport' content='width=device-width, initial-scale=1.0'>"
          "<title>Ulanzi WiFi</title>"
@@ -347,5 +347,4 @@ function saveAll() {
 )JS";
   html += "</script>";
   html += "</div></body></html>";  // close .container
-  return html;
 }

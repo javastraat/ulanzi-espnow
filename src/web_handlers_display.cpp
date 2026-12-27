@@ -189,9 +189,9 @@ void registerDisplayHandlers() {
   });
 
   webServer.on("/api/icons", HTTP_GET, []() {
-    char buf[256];
-    snprintf(buf, sizeof(buf), "{\"temp\":\"%s\",\"hum\":\"%s\",\"bat\":\"%s\",\"poc\":\"%s\",\"hass\":\"%s\",\"web\":\"%s\"}",
-      iconTempFile, iconHumFile, iconBatFile, iconPocsagFile, iconHassFile, iconWebFile);
+    char buf[320];
+    snprintf(buf, sizeof(buf), "{\"temp\":\"%s\",\"hum\":\"%s\",\"bat\":\"%s\",\"poc\":\"%s\",\"hass\":\"%s\",\"web\":\"%s\",\"e112\":\"%s\"}",
+      iconTempFile, iconHumFile, iconBatFile, iconPocsagFile, iconHassFile, iconWebFile, icon112File);
     webServer.send(200, "application/json", buf);
   });
 
@@ -219,6 +219,7 @@ void registerDisplayHandlers() {
     if (webServer.hasArg("poc_icon"))  { v = webServer.arg("poc_icon");  v.trim(); strncpy(iconPocsagFile, v.c_str(), 31); iconPocsagFile[31] = '\0'; }
     if (webServer.hasArg("hass_icon")) { v = webServer.arg("hass_icon"); v.trim(); strncpy(iconHassFile,   v.c_str(), 31); iconHassFile[31]   = '\0'; }
     if (webServer.hasArg("web_icon"))  { v = webServer.arg("web_icon");  v.trim(); strncpy(iconWebFile,    v.c_str(), 31); iconWebFile[31]    = '\0'; }
+    if (webServer.hasArg("e112_icon")) { v = webServer.arg("e112_icon"); v.trim(); strncpy(icon112File,    v.c_str(), 31); icon112File[31]    = '\0'; }
     _gifCloseIfOpen();  // force reload with new path on next frame
     saveSettings();
     webServer.send(200, "application/json", "{\"ok\":true}");

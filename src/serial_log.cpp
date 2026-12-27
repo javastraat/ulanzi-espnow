@@ -3,10 +3,19 @@
 // Thread-safe via FreeRTOS spinlock (safe from both cores and WiFi task context).
 #include "serial_log.h"
 #include <freertos/portmacro.h>
+#include <esp_heap_caps.h>
 
 #define SERIAL_LOG_SIZE 8192
 
-static char          _buf[SERIAL_LOG_SIZE];
+// The buffer lives in the instruction RAM that is left over (about 30 KB). That memory only allows whole 32-bit words, so
+// nothing else can use it, and the log keeps 8 KB of normal memory free this way.
+static volatile uint32_t* _words = nullptr;
+static inline void _put(uint32_t i, char c) {
+  uint32_t shift = (i & 3) * 8, w = _words[i >> 2];
+  _words[i >> 2] = (w & ~(0xFFu << shift)) | ((uint32_t)(uint8_t)c << shift);
+}
+static inline char _get(uint32_t i) { return (char)(_words[i >> 2] >> ((i & 3) * 8)); }
+
 static uint32_t      _total = 0;   // monotonic bytes-written counter
 static portMUX_TYPE  _mux   = portMUX_INITIALIZER_UNLOCKED;
 
@@ -21,9 +30,13 @@ void serialLog(const char* fmt, ...) {
 
   Serial.print(tmp);   // hardware serial (Arduino IDE monitor)
 
+  if (!_words)   // the first LOG() comes from setup(), before there are other tasks
+    _words = (volatile uint32_t*)heap_caps_malloc(SERIAL_LOG_SIZE, MALLOC_CAP_EXEC | MALLOC_CAP_32BIT);
+  if (!_words) return;
+
   portENTER_CRITICAL(&_mux);
   for (int i = 0; i < n; i++)
-    _buf[(_total + i) % SERIAL_LOG_SIZE] = tmp[i];
+    _put((_total + i) % SERIAL_LOG_SIZE, tmp[i]);
   _total += (uint32_t)n;
   portEXIT_CRITICAL(&_mux);
 }
@@ -55,7 +68,7 @@ String serialLogQuery(uint32_t cursor, uint32_t* newCursor) {
   String out;
   out.reserve(avail * 2);
   for (uint32_t i = 0; i < avail; i++) {
-    char c = _buf[(cursor + i) % SERIAL_LOG_SIZE];
+    char c = _get((cursor + i) % SERIAL_LOG_SIZE);
     switch (c) {
       case '"':  out += "\\\""; break;
       case '\\': out += "\\\\"; break;

@@ -56,10 +56,12 @@ The Ulanzi TC001 receives these packets and renders them on its LED matrix.
 - **POCSAG** messages display with a pinned icon and scrolling or static text.
   A special time-beacon RIC (224) lets the hotspot synchronise the display clock.
 - **DMR** packets are counted and logged but not rendered on the display.
-- **UniversalMesh** (ESP-NOW v2) — the Ulanzi joins a UniversalMesh sensor network as a node.
+- **UniversalMesh** — the Ulanzi joins a UniversalMesh sensor network as a node.
   It announces itself, sends heartbeats, and forwards SHT31 temperature/humidity readings to the coordinator.
   Forwarded POCSAG messages arriving via the mesh are displayed on the matrix (with RIC exclusion filtering).
   The time beacon RIC is also honoured via mesh, keeping the clock synced even without direct POCSAG.
+  With a **Home key** (ESP-NOW page) it uses UniversalMesh v2: readings go encrypted to your own coordinator, and
+  messages on the Home channel and emergency channel 112 (in red, with their own icon if you choose one on the Files page) appear on the matrix. Without a key it uses v1.
 - Between messages the display cycles through clock, temperature, humidity, and battery.
 
 ---
@@ -105,6 +107,7 @@ All source files live under `src/`. The project uses **PlatformIO** (see [Setup]
 | `src/display.h/.cpp` | Font tables · drawing helpers · brightness · indicators · auto-rotate · screensaver · display loop |
 | `src/clockface.h/.cpp` | Six selectable clock face renderers (Classic, Calendar, Weekday, Big, BigGIF, Binary) |
 | `src/receiver.h/.cpp` | ESP-NOW callback · POCSAG/DMR/UniversalMesh processing · WiFi setup |
+| `src/mesh_home.h` | UniversalMesh v2 Home channel: finds the coordinator with the same Home key |
 | `src/sensor.h/.cpp` | DS1307 RTC (direct I2C) · SHT31 temperature/humidity |
 | `src/buzzer.h/.cpp` | Non-blocking LEDC tone engine |
 | `src/buttons.h/.cpp` | Debounced button handler |
@@ -131,13 +134,13 @@ All source files live under `src/`. The project uses **PlatformIO** (see [Setup]
 | `src/web/info.h` | System information page |
 | `src/web/files.h` | File manager page |
 | `src/web/firmware.h` | Firmware update / OTA page |
+| `src/web/page_writer.h` | Sends the WiFi and Firmware pages in pieces while they are built |
 | `src/web/mqtt.h` | MQTT configuration page |
 | `src/web/serial.h` | Serial monitor page |
 | `src/web/apps.h` | Custom apps manager page |
 | `src/web/wifi.h` | WiFi network configuration page |
 | `src/web/backup.h` | Backup / restore configuration page |
 | `src/web/pwa_icon.h` | PWA manifest + app icons (served as `/manifest.json`, `/favicon.ico`) |
-| `lib/UniversalMesh/` | Local UniversalMesh ESP-NOW mesh library |
 
 ---
 
@@ -337,6 +340,7 @@ All display settings are saved to NVS immediately on change.
 |---|---|
 | **POCSAG RIC Settings** | Time beacon RIC (default 224) · Callsign RIC (default 8) · Excluded RICs (comma-separated, up to 16) |
 | **Protocol Modes** | POCSAG toggle · DMR toggle · UniversalMesh toggle · Exclude App IDs (comma-separated, up to 8) |
+| **UniversalMesh Home Channel** | Status · channel name · Home key (16-32 characters, stored only in this clock, never shown again) |
 | **Received Messages** | POCSAG packet count · recent message log with RIC and text |
 | **UniversalMesh Messages** | UniversalMesh packet count · deduplicated message log (newest first, up to `POCSAG_LOG_WEB_MAX` entries) |
 
@@ -360,7 +364,7 @@ All display settings are saved to NVS immediately on change.
 ![File Manager](screenshots/files.png)
 
 LittleFS usage bar (color changes at 60 % and 85 %) ·
-LaMetric icon downloader (enter icon ID → HTTPS proxy → preview → save to `/icons/`) ·
+LaMetric icon downloader (enter icon ID → preview → save to `/icons/`) ·
 Full file browser: navigate directories, upload files, create folders, rename, delete, download.
 Click any `.gif` or `.jpg` to preview inline.
 
@@ -394,7 +398,8 @@ SoftAP settings (SSID, password, channel) are also configured here.
 #### `/firmware` — Firmware Update
 
 Shows current firmware version, partition info, and OTA update space.
-Supports both manual `.bin` upload and remote update from a URL.
+Supports both manual `.bin` upload and an online update from GitHub. The browser checks the version, downloads the
+file and uploads it to the clock, so the browser needs internet access. The clock asks before it restarts.
 
 #### `/backup` — Backup & Restore
 
@@ -439,10 +444,9 @@ Settings POSTs write to NVS immediately.
 
 | Method | Endpoint | Params | Description |
 |---|---|---|---|
-| GET | `/api/icons` | — | Current icon paths for temp / hum / bat / POCSAG |
-| POST | `/api/icons` | `temp_icon` · `hum_icon` · `bat_icon` · `poc_icon` | Save icon file paths |
+| GET | `/api/icons` | — | Current icon paths for temp / hum / bat / POCSAG / 112 |
+| POST | `/api/icons` | `temp_icon` · `hum_icon` · `bat_icon` · `poc_icon` · `e112_icon` | Save icon file paths |
 | POST | `/api/icons/preview` | `path=/icons/file.gif` | Show icon on matrix for 5 s |
-| GET | `/api/icons/proxy?id=NNNNN` | `id` (query) | Proxy LaMetric icon over HTTPS (browser canvas converts PNG→JPEG) |
 
 ### Display colors
 
@@ -532,6 +536,8 @@ curl -X POST http://ULANZI_IP/api/display/message \
 | POST | `/api/espnow/modes` | `pocsag=0/1` | Toggle POCSAG receive mode |
 | GET | `/api/espnow` | — | RIC settings (`time_ric`, `call_ric`, `excl_rics` array) |
 | POST | `/api/espnow` | `time_ric` · `call_ric` · `excl_rics` (comma-separated) | Save RIC settings |
+| GET | `/api/espnow/home` | — | Home channel: `state` (0 = no key, 1 = searching, 2 = connected), `coordinator` |
+| POST | `/api/espnow/home` | `name` · `key` (empty = keep) or `remove=1` | Set or remove the Home key |
 
 ### MQTT
 
@@ -680,6 +686,10 @@ preview the image, and save it directly to `/icons/` — no PC needed.
 automatically on boot — no MAC address configuration needed. As long as the Ulanzi and the
 coordinator are on the same WiFi channel, the node will be discovered and registered.
 
+For UniversalMesh v2, enter the Home key of your coordinator on the **ESP-NOW** page. The clock then asks which
+coordinator has the same key and connects to that one only. The coordinator has to answer this search, as the
+[UniversalMeshGui](https://github.com/javastraat/UniversalMeshGui) coordinator does, and must be on the same WiFi channel.
+
 **Direct ESP-NOW mode (legacy POCSAG/DMR):** If you are using raw ESP-NOW without the mesh
 (e.g. direct MMDVM hotspot sender), the hotspot needs to know the Ulanzi's MAC address.
 Get it from the serial monitor at boot or from the **WiFi** card on the `/info` web page.
@@ -726,13 +736,13 @@ All library dependencies are declared in `platformio.ini` and downloaded automat
 
 | Library | Version | Purpose |
 |---|---|---|
-| FastLED | ^3.7.0 | WS2812B LED matrix |
+| FastLED | 3.10.3 | WS2812B LED matrix |
 | ArduinoJson | latest | JSON parsing (UniversalMesh payloads) |
 | PubSubClient | ^2.8 | MQTT client |
 | TJpg_Decoder | ^1.0.8 | JPEG decode and render |
-| AnimatedGIF | ^2.1.1 | Animated GIF playback |
+| AnimatedGIF | 2.2.0 | Animated GIF playback (2.2.3 refuses small, valid icons) |
 | SHT31 (Tillaart) | latest | Temperature/humidity sensor |
-| UniversalMesh | local (`lib/`) | ESP-NOW mesh network |
+| UniversalMesh | 2.0.0-beta.5 (fixed commit) | ESP-NOW mesh network |
 
 ### 4. Build and flash
 
@@ -815,7 +825,7 @@ flashing new firmware that adds a new key.
 | `buz_poc_en` / `buz_poc_vol` | u8 / u8 | 1 / 80 | POCSAG beep enable / volume |
 | `buz_clk_en` / `buz_clk_vol` | u8 / u8 | 1 / 60 | Button click enable / volume |
 | `rot_en` / `rot_sec` | u8 / u8 | 0 / 5 | Auto-rotate enable / interval (s) |
-| `icon_temp` / `icon_hum` / `icon_bat` / `icon_poc` | string | `""` | Icon file paths (LittleFS) |
+| `icon_temp` / `icon_hum` / `icon_bat` / `icon_poc` / `icon_112` | string | `""` | Icon file paths (LittleFS) |
 | `scr_en` / `scr_timeout` / `scr_file` | u8 / u16 / string | 0 / 60 / `""` | Screensaver enable / timeout / GIF file |
 | `scr_bright` | i32 | 50 | Screensaver brightness (-2=Auto, -1=Off, 0/10/50/120/255=presets) |
 | `clk_col` | u32 (RGB) | 16777215 (white) | Clock text color |
@@ -831,6 +841,8 @@ flashing new firmware that adds a new key.
 | `recv_pocsag` | u8 | 1 | POCSAG receive mode enabled |
 | `recv_dmr` | u8 | 0 | DMR receive mode enabled |
 | `recv_espnow2` | u8 | 0 | UniversalMesh receive mode enabled |
+| `home_name` | string | `"home"` | UniversalMesh v2 Home channel name |
+| `home_key` | string | `""` | Home key; empty = UniversalMesh v1 |
 | `ric_time` | u32 | 224 | Time-beacon RIC |
 | `ric_call` | u32 | 8 | Callsign RIC |
 | `ric_excl` | string | `"224,208,200,216,4520,4521"` | Excluded RICs (comma-separated) |

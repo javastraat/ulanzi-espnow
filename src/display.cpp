@@ -179,12 +179,12 @@ void drawIndicators() {
   CRGB c1 = wifiOk ? CRGB(0, 180, 0) : (ind1Blink ? CRGB(200, 0, 0) : CRGB::Black);
   setLED(31, 0, c1); setLED(30, 0, c1); setLED(31, 1, c1);
 
-  // Ind2 — POCSAG: 10 s orange blink after message finishes on display
+  // Ind2 — POCSAG: 10 s orange blink (112: red) after message finishes on display
   static bool          ind2Blink = false;
   static unsigned long ind2Last  = 0;
   if (millis() - ind2Last >= 500) { ind2Blink = !ind2Blink; ind2Last = millis(); }
   CRGB c2 = (millis() < pocsagIndicatorUntil)
-              ? (ind2Blink ? CRGB(255, 100, 0) : CRGB::Black)
+              ? (ind2Blink ? (pocsagMsgEmergency ? CRGB(255, 0, 0) : CRGB(255, 100, 0)) : CRGB::Black)
               : CRGB::Black;
   setLED(31, 3, c2); setLED(31, 4, c2);
 
@@ -658,6 +658,7 @@ void loopDisplay() {
   // POCSAG message display — takes priority over all modes
 #if RECV_POCSAG
   if (pocsagMsgActive) {
+    const CRGB  textColor = pocsagMsgEmergency ? CRGB(255, 0, 0) : colorPocsag;
     const char* msgIcon = pocsagMsgUseCustomIcon ? pocsagMsgCustomIconFile : iconPocsagFile;
     const int yo = (MATRIX_HEIGHT - 5) / 2;
     if (!pocsagIsScrolling) {
@@ -680,7 +681,7 @@ void loopDisplay() {
         int availW = MATRIX_WIDTH - textX;
         int xo = textX + max(0, (availW - textW) / 2);
         for (int i = 0; i < pocsagMsgLen; i++)
-          drawChar(xo + i * 4, yo, pocsagMsg[i], colorPocsag);
+          drawChar(xo + i * 4, yo, pocsagMsg[i], textColor);
         drawIndicators();
         FastLED.show();
         pocsagStaticLastDraw = millis();
@@ -725,7 +726,7 @@ void loopDisplay() {
       for (int i = 0; i < pocsagMsgLen; i++) {
         int cx = pocsagScrollX + i * 4;
         if (cx >= clipFrom)
-          drawChar(cx, yo, pocsagMsg[i], colorPocsag);
+          drawChar(cx, yo, pocsagMsg[i], textColor);
       }
 
       drawIndicators();

@@ -70,11 +70,11 @@ static void setupWebServer() {
   });
 
   webServer.on("/wifi", HTTP_GET, []() {
-    webServer.send(200, "text/html", getWifiPageHTML());
+    sendWifiPage();
   });
 
   webServer.on("/firmware", HTTP_GET, []() {
-    webServer.send(200, "text/html", getFirmwarePageHTML());
+    sendFirmwarePage();
   });
 
   // ── Favicon / PWA assets ───────────────────────────────────────────────────

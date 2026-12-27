@@ -1,15 +1,17 @@
 #pragma once
 // ── Firmware page (/firmware) — mirrors system_firmware.h from the MMDVM hotspot ──
-// Dynamic page: all data (OTA settings, partition versions, remote size check)
-// is fetched server-side at page render time — no JS version check needed.
+// OTA settings and partition versions are filled in while the page is built.
+// The browser gets the latest version and the online update from GitHub and hands
+// the file to the clock: HTTPS would take nearly all of the clock's memory.
 
+#include "page_writer.h"
 #include "styles.h"
 #include "navigation.h"
 #include <Preferences.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 
-inline String getFirmwarePageHTML() {
+inline void sendFirmwarePage() {
 
   // ── Per-partition firmware versions (saved to NVS "ota" on each boot) ──────
   Preferences ota; ota.begin("ota", true);
@@ -34,10 +36,9 @@ inline String getFirmwarePageHTML() {
   size_t sketchSize = ESP.getSketchSize();
 
   // ── Build HTML ────────────────────────────────────────────────────────────
-  String html;
-  html.reserve(28000);
+  PageWriter html;
 
-  html = "<!DOCTYPE html><html lang='en'><head>"
+  html += "<!DOCTYPE html><html lang='en'><head>"
          "<meta charset='UTF-8'>"
          "<meta name='viewport' content='width=device-width, initial-scale=1.0'>"
          "<title>Ulanzi Firmware</title>"
@@ -201,27 +202,32 @@ inline String getFirmwarePageHTML() {
 
   // ── JavaScript ────────────────────────────────────────────────────────────
   // Embed local sketch size for JS comparison
-  html += "<script>var _sketchSize=" + String(sketchSize) + ";</script>";
+  { bool is4mb = (ESP.getFlashChipSize() <= 4u * 1024 * 1024);
+    html += "<script>var _sketchSize=" + String(sketchSize) + ",_fwVersion='" FIRMWARE_VERSION "',_fw={";
+    html += is4mb ? "stable:{bin:'" OTA_FIRMWARE_4MB_URL "',ver:'" OTA_VERSION_4MB_URL "'},"
+                    "beta:{bin:'" OTA_FIRMWARE_BETA_4MB_URL "',ver:'" OTA_VERSION_BETA_4MB_URL "'}"
+                  : "stable:{bin:'" OTA_FIRMWARE_URL "',ver:'" OTA_VERSION_URL "'},"
+                    "beta:{bin:'" OTA_FIRMWARE_BETA_URL "',ver:'" OTA_VERSION_BETA_URL "'}";
+    html += "};</script>";
+  }
   html += "<script>" COMMON_JS NAV_LIVE_JS;
   html += R"JS(
 
-// ── Remote firmware info (async, size-based check like MMDVM) ─────────────
+// ── Remote firmware info: the browser asks GitHub itself ──────────────────
 (function checkRemote(){
-  fetch('/api/remote-fw-info')
-    .then(function(r){ return r.json(); })
-    .then(function(d){
-      document.getElementById('latest-ver').textContent  = d.latest_version || 'N/A';
-      document.getElementById('remote-size').textContent = d.remote_size > 0 ? d.remote_size + ' B' : 'N/A';
+  var url = _fwVersion.indexOf('_BETA') >= 0 ? _fw.beta : _fw.stable;
+  Promise.all([
+    fetch(url.ver).then(function(r){ if (!r.ok) throw r.status; return r.text(); }),
+    fetch(url.bin, {method:'HEAD'}).then(function(r){ if (!r.ok) throw r.status; return +r.headers.get('Content-Length'); })
+  ]).then(function(d){
+      var latest = d[0].trim(), size = d[1];
+      document.getElementById('latest-ver').textContent  = latest;
+      document.getElementById('remote-size').textContent = size > 0 ? size + ' B' : 'N/A';
       var badge = document.getElementById('fw-badge-wrap');
-      if (d.remote_size > 0) {
-        if (d.remote_size === _sketchSize) {
-          badge.innerHTML = '<span class="fw-badge fw-badge-success">Firmware up to date</span>';
-        } else {
-          badge.innerHTML = '<span class="fw-badge fw-badge-danger">Update available</span>';
-          document.getElementById('fw-details').setAttribute('open','');
-        }
+      if (size > 0 ? size === _sketchSize : latest === _fwVersion) {
+        badge.innerHTML = '<span class="fw-badge fw-badge-success">Firmware up to date</span>';
       } else {
-        badge.innerHTML = '<span class="fw-badge fw-badge-warning">Remote URL not available</span>';
+        badge.innerHTML = '<span class="fw-badge fw-badge-danger">Update available</span>';
         document.getElementById('fw-details').setAttribute('open','');
       }
     })
@@ -234,120 +240,96 @@ inline String getFirmwarePageHTML() {
     });
 })();
 
-// ── Online update ─────────────────────────────────────────────────────────
+function fwStatus(text, color) {
+  var s = document.getElementById('update-status');
+  s.textContent = text; s.style.color = color;
+}
+function fwProgress(part, label) {
+  var pct = Math.round(part * 100);
+  document.getElementById('dl-progress-wrap').style.display = 'block';
+  document.getElementById('dl-progress-text').style.display = 'block';
+  document.getElementById('dl-progress-fill').style.width = pct + '%';
+  document.getElementById('dl-progress-text').textContent = label + '\u2026 ' + pct + '%';
+}
+
+// ── Online update: the browser downloads the file, then uploads it to the clock ──
 function startOnlineUpdate() {
-  var sel  = document.getElementById('version-select');
-  var ver  = sel.value;
-  var verTxt = ver === 'beta' ? 'BETA' : 'Stable';
-  showConfirm('Download ' + verTxt + ' firmware update from GitHub?\nThis will check for the latest version.',
+  var ver = document.getElementById('version-select').value;
+  var url = _fw[ver].bin;
+  showConfirm('Download ' + (ver === 'beta' ? 'BETA' : 'Stable') + ' firmware from GitHub and put it on the clock?\nThe clock asks before it restarts.',
     function() {
-      var statusDiv = document.getElementById('update-status');
-      statusDiv.style.color = 'var(--text-muted)';
-      statusDiv.textContent = 'Downloading ' + verTxt + ' firmware from GitHub\u2026';
-      document.getElementById('dl-progress-wrap').style.display = 'block';
-      document.getElementById('dl-progress-text').style.display = 'block';
-
-      // Fake progress: increments every second up to 90%
-      var elapsed = 0;
-      var fakeTimer = setInterval(function(){
-        elapsed++;
-        var pct = Math.min(90, elapsed * 5);
-        document.getElementById('dl-progress-fill').style.width = pct + '%';
-        document.getElementById('dl-progress-text').textContent = 'Downloading\u2026 ' + pct + '%';
-      }, 1000);
-
-      fetch('/api/ota-download', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: 'version=' + encodeURIComponent(ver)
-      })
-      .then(function(r){ return r.text(); })
-      .then(function(data){
-        clearInterval(fakeTimer);
-        if (data.indexOf('SUCCESS') === 0) {
-          document.getElementById('dl-progress-fill').style.width = '100%';
-          document.getElementById('dl-progress-text').textContent = '100% — download complete';
-          // Show inline OK / Cancel — device screen shows CLICK OK
-          statusDiv.innerHTML =
-            '<div style="margin-bottom:8px">Firmware staged (' + data.replace('SUCCESS ','') + '). Reboot now?</div>' +
-            '<div style="display:flex;gap:8px">' +
-            '<button class="btn btn-success" onclick="otaConfirm()">Reboot Now</button>' +
-            '<button class="btn btn-danger"  onclick="otaCancel()">Cancel</button>' +
-            '</div>';
-          statusDiv.style.color = 'var(--text-color)';
-        } else {
-          statusDiv.textContent = data;
-          statusDiv.style.color = '#dc3545';
-          document.getElementById('dl-progress-fill').style.background = '#dc3545';
-        }
-      })
-      .catch(function(e){
-        clearInterval(fakeTimer);
-        document.getElementById('update-status').textContent = 'Network error: ' + e;
-        document.getElementById('update-status').style.color = '#dc3545';
-      });
+      fwStatus('Downloading from GitHub\u2026', 'var(--text-muted)');
+      var failed = function(){ fwStatus('Download failed: no connection to GitHub, or the file is missing.', '#dc3545'); };
+      var xhr = new XMLHttpRequest();
+      xhr.responseType = 'blob';
+      xhr.onprogress = function(e){ if (e.lengthComputable) fwProgress(e.loaded/e.total, 'Downloading'); };
+      xhr.onerror = failed;
+      xhr.onload = function(){
+        if (xhr.status !== 200) { failed(); return; }
+        uploadFirmware(xhr.response, url.split('/').pop(), '?confirm=1');
+      };
+      xhr.open('GET', url);
+      xhr.send();
     }
   );
 }
 
 // ── File upload ───────────────────────────────────────────────────────────
+function uploadFirmware(file, name, query) {
+  var fd = new FormData(); fd.append('firmware', file, name);
+  var statusDiv = document.getElementById('update-status');
+  fwStatus('Uploading\u2026', 'var(--text-muted)');
+  var xhr = new XMLHttpRequest();
+  xhr.upload.onprogress = function(e){
+    if (!e.lengthComputable) return;
+    fwProgress(e.loaded/e.total, 'Uploading');
+  };
+  xhr.onload = function(){
+    var ok = false; var errMsg = 'unknown error';
+    var awaitingConfirm = false;
+    try {
+      var r=JSON.parse(xhr.responseText);
+      ok=r.ok;
+      errMsg=r.error||errMsg;
+      awaitingConfirm = !!r.awaiting_confirm;
+    } catch(ex){ errMsg=xhr.responseText; }
+    if (ok) {
+      document.getElementById('dl-progress-fill').style.width = '100%';
+      document.getElementById('dl-progress-text').textContent = '100%';
+      if (awaitingConfirm) {
+        // Menu-armed update: firmware is staged and the device shows CLICK OK.
+        statusDiv.innerHTML =
+          '<div style="margin-bottom:8px">Firmware staged. Confirm reboot on device (CLICK OK) or here:</div>' +
+          '<div style="display:flex;gap:8px">' +
+          '<button class="btn btn-success" onclick="otaConfirm()">Reboot Now</button>' +
+          '<button class="btn btn-danger"  onclick="otaCancel()">Cancel</button>' +
+          '</div>';
+        statusDiv.style.color = 'var(--text-color)';
+      } else {
+        statusDiv.textContent = 'Upload complete. Rebooting\u2026'; statusDiv.style.color = '#28a745';
+        document.body.innerHTML =
+          '<div style="display:flex;justify-content:center;align-items:center;height:100vh;'
+          +'font-family:sans-serif;flex-direction:column;gap:12px">'
+          +'<div style="font-size:1.5em;font-weight:bold">Rebooting\u2026</div>'
+          +'<div style="color:#888">Page reloads in 12 s.</div></div>';
+        setTimeout(function(){ location.reload(); }, 12000);
+      }
+    } else {
+      statusDiv.textContent = 'Error: ' + errMsg; statusDiv.style.color = '#dc3545';
+    }
+  };
+  xhr.onerror = function(){ statusDiv.textContent = 'Upload error.'; statusDiv.style.color = '#dc3545'; };
+  xhr.open('POST', '/api/ota-upload' + query);
+  xhr.send(fd);
+}
+
 document.getElementById('fw-file').onchange = function(e) {
   var file = e.target.files[0];
   if (!file) return;
   if (!file.name.endsWith('.bin')) { showAlert('Please select a valid .bin firmware file'); e.target.value = ''; return; }
   showConfirm(
     'Upload and flash firmware: ' + file.name + ' (' + (file.size/1024).toFixed(1) + ' KB)?\n\nThe device will reboot after flashing.',
-    function(){
-      var fd = new FormData(); fd.append('firmware', file);
-      var statusDiv = document.getElementById('update-status');
-      document.getElementById('dl-progress-wrap').style.display = 'block';
-      document.getElementById('dl-progress-text').style.display = 'block';
-      statusDiv.textContent = 'Uploading\u2026'; statusDiv.style.color = 'var(--text-muted)';
-      var xhr = new XMLHttpRequest();
-      xhr.upload.onprogress = function(e){
-        if (!e.lengthComputable) return;
-        var pct = Math.round(e.loaded/e.total*100);
-        document.getElementById('dl-progress-fill').style.width = pct + '%';
-        document.getElementById('dl-progress-text').textContent = pct + '%';
-      };
-      xhr.onload = function(){
-        var ok = false; var errMsg = 'unknown error';
-        var awaitingConfirm = false;
-        try {
-          var r=JSON.parse(xhr.responseText);
-          ok=r.ok;
-          errMsg=r.error||errMsg;
-          awaitingConfirm = !!r.awaiting_confirm;
-        } catch(ex){ errMsg=xhr.responseText; }
-        if (ok) {
-          document.getElementById('dl-progress-fill').style.width = '100%';
-          document.getElementById('dl-progress-text').textContent = '100%';
-          if (awaitingConfirm) {
-            // Menu-armed update: firmware is staged and the device shows CLICK OK.
-            statusDiv.innerHTML =
-              '<div style="margin-bottom:8px">Firmware staged. Confirm reboot on device (CLICK OK) or here:</div>' +
-              '<div style="display:flex;gap:8px">' +
-              '<button class="btn btn-success" onclick="otaConfirm()">Reboot Now</button>' +
-              '<button class="btn btn-danger"  onclick="otaCancel()">Cancel</button>' +
-              '</div>';
-            statusDiv.style.color = 'var(--text-color)';
-          } else {
-            statusDiv.textContent = 'Upload complete. Rebooting\u2026'; statusDiv.style.color = '#28a745';
-            document.body.innerHTML =
-              '<div style="display:flex;justify-content:center;align-items:center;height:100vh;'
-              +'font-family:sans-serif;flex-direction:column;gap:12px">'
-              +'<div style="font-size:1.5em;font-weight:bold">Rebooting\u2026</div>'
-              +'<div style="color:#888">Page reloads in 12 s.</div></div>';
-            setTimeout(function(){ location.reload(); }, 12000);
-          }
-        } else {
-          statusDiv.textContent = 'Error: ' + errMsg; statusDiv.style.color = '#dc3545';
-        }
-      };
-      xhr.onerror = function(){ statusDiv.textContent = 'Upload error.'; statusDiv.style.color = '#dc3545'; };
-      xhr.open('POST', '/api/ota-upload');
-      xhr.send(fd);
-    }
+    function(){ uploadFirmware(file, file.name, ''); }
   );
 };
 
@@ -455,5 +437,4 @@ function resetOtaSettings() {
 
   html += "</script>";
   html += "</body></html>";
-  return html;
 }

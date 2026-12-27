@@ -91,6 +91,7 @@ extern char iconBatFile[32];
 extern char iconPocsagFile[32];
 extern char iconHassFile[32];
 extern char iconWebFile[32];
+extern char icon112File[32];
 
 // ── POCSAG display state ──────────────────────────────────────────────────────
 
@@ -99,6 +100,7 @@ extern char          pocsagMsg[POCSAG_MSG_MAX_LEN + 1];
 extern int           pocsagMsgLen;
 extern bool          pocsagMsgActive;
 extern bool          pocsagMsgUseCustomIcon;
+extern bool          pocsagMsgEmergency;   // 112: red instead of the message color
 extern bool          pocsagIsScrolling;
 extern int           pocsagScrollX;
 extern int           pocsagScrollPass;
@@ -249,6 +251,15 @@ extern uint32_t excludedRics[EXCLUDED_RICS_MAX];
 extern uint8_t  excludedRicsCount;
 extern uint8_t  excludedAppIds[EXCLUDED_APPIDS_MAX];
 extern uint8_t  excludedAppIdsCount;
+
+// ── UniversalMesh Home channel (v2) ──────────────────────────────────────────
+
+enum HomeState : uint8_t { HOME_OFF, HOME_SEARCHING, HOME_CONNECTED };
+extern char homeChannelName[24];      // the same as on the coordinator
+extern char homeKey[33];              // 16-32 characters, empty = v1. Never show it.
+extern volatile bool homeChanged;     // set after a change, loopMesh() applies it
+extern volatile HomeState homeState;
+extern char homeCoordinator[20];      // name of our coordinator
 
 // ── Screensaver ───────────────────────────────────────────────────────────────
 

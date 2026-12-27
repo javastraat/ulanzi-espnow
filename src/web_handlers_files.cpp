@@ -5,8 +5,6 @@
 #include "globals.h"
 #include "serial_log.h"
 #include <LittleFS.h>
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
 #include "web/files.h"
 #include "web/serial.h"
 
@@ -206,59 +204,4 @@ void registerFileHandlers() {
     webServer.send(ok ? 200 : 500, "text/plain", ok ? "Renamed" : "Rename failed");
   });
 
-  // Proxy LaMetric icon to browser — browser does PNG→JPEG conversion via canvas,
-  // then uploads the result via /api/files/upload.
-  webServer.on("/api/icons/proxy", HTTP_GET, []() {
-    String id = webServer.arg("id");
-    if (id.length() == 0 || id.length() > 6) {
-      webServer.send(400, "text/plain", "invalid id"); return;
-    }
-    for (size_t i = 0; i < id.length(); i++) {
-      if (!isDigit(id[i])) { webServer.send(400, "text/plain", "invalid id"); return; }
-    }
-    WiFiClientSecure tlsClient;
-    tlsClient.setInsecure();
-    HTTPClient http;
-    http.begin(tlsClient, "https://developer.lametric.com/content/apps/icon_thumbs/" + id);
-    http.setTimeout(8000);
-    int code = http.GET();
-    if (code != 200) {
-      http.end();
-      webServer.send(404, "text/plain", "not found");
-      return;
-    }
-    const int MAX_DL = 8192;
-    uint8_t* buf = (uint8_t*)malloc(MAX_DL);
-    if (!buf) { http.end(); webServer.send(500, "text/plain", "no memory"); return; }
-
-    WiFiClient* stream = http.getStreamPtr();
-    int total = 0;
-    uint32_t deadline = millis() + 8000;
-    while (http.connected() && millis() < deadline && total < MAX_DL) {
-      int avail = stream->available();
-      if (avail > 0) {
-        int n = stream->readBytes(buf + total, min(avail, MAX_DL - total));
-        total += n;
-        deadline = millis() + 4000;
-      } else { delay(10); }
-      int cl = http.getSize();
-      if (cl > 0 && total >= cl) break;
-    }
-    http.end();
-
-    // Detect type from magic bytes
-    const char* ct;
-    if (total >= 3 && buf[0] == 'G' && buf[1] == 'I' && buf[2] == 'F')
-      ct = "image/gif";
-    else if (total >= 2 && buf[0] == 0xFF && buf[1] == 0xD8)
-      ct = "image/jpeg";
-    else if (total >= 4 && buf[0] == 0x89 && buf[1] == 'P' && buf[2] == 'N' && buf[3] == 'G')
-      ct = "image/png";
-    else
-      ct = "application/octet-stream";
-
-    webServer.sendHeader("Access-Control-Allow-Origin", "*");
-    webServer.send_P(200, ct, (const char*)buf, total);
-    free(buf);
-  });
 }

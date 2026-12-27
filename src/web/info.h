@@ -64,6 +64,8 @@ static const char PAGE_INFO[] PROGMEM =
     <div class="metric"><span class="metric-label">Free Heap</span><span class="metric-value" id="mem-free">-</span></div>
     <div class="metric"><span class="metric-label">Max Alloc</span><span class="metric-value" id="mem-maxalloc">-</span></div>
     <div class="metric"><span class="metric-label">Min Free</span><span class="metric-value" id="mem-minfree">-</span></div>
+    <div class="metric"><span class="metric-label">Usable for data</span><span class="metric-value" id="mem-usable">-</span></div>
+    <div class="metric"><span class="metric-label">Min Usable</span><span class="metric-value" id="mem-minusable">-</span></div>
     <div id="mem-psram-row" style="display:none">
       <div class="metric"><span class="metric-label">PSRAM Size</span><span class="metric-value" id="mem-psram-size">-</span></div>
       <div class="metric"><span class="metric-label">Free PSRAM</span><span class="metric-value" id="mem-psram-free">-</span></div>
@@ -165,6 +167,8 @@ function fetchSysInfo(){
     document.getElementById('mem-free').textContent=fmtKB(d.free_heap)+' ('+fp+'%)';
     document.getElementById('mem-maxalloc').textContent=fmtKB(d.max_alloc_heap);
     document.getElementById('mem-minfree').textContent=fmtKB(d.min_free_heap);
+    document.getElementById('mem-usable').textContent=fmtKB(d.usable_heap);
+    document.getElementById('mem-minusable').textContent=fmtKB(d.min_usable_heap);
     if(d.psram_size>0){
       document.getElementById('mem-psram-row').style.display='';
       document.getElementById('mem-psram-size').textContent=Math.round(d.psram_size/1048576)+' MB';

@@ -14,18 +14,20 @@
 #include <UniversalMesh.h>
 #include <ArduinoJson.h>
 static UniversalMesh mesh;
+#include "mesh_home.h"
 #endif
 
 // ── POCSAG helpers ────────────────────────────────────────────────────────────
 
 #if RECV_POCSAG
 
-static void applyDisplayMessageState(const char* msg, const char* iconFile, bool doBeep) {
+static void applyDisplayMessageState(const char* msg, const char* iconFile, bool doBeep, bool emergency = false) {
   if (screensaverActive) resetScreensaverIdle();  // restores brightness + clears GIF state
 
   strncpy(pocsagMsg, msg, POCSAG_MSG_MAX_LEN);
   pocsagMsg[POCSAG_MSG_MAX_LEN] = '\0';
   pocsagMsgLen    = strlen(pocsagMsg);
+  pocsagMsgEmergency = emergency;
   pocsagMsgActive = (pocsagMsgLen > 0);
   if (pocsagMsgActive && doBeep) buzzerBeep();
 
@@ -211,6 +213,58 @@ void injectEspNow2Message(const char* msg, uint32_t msgId, uint8_t appId, uint8_
   mqttNotifyEspNow2();
 }
 
+// appId 0x01: a forwarded POCSAG page or a sensor reading, v1 or v2. False = it was something else.
+static bool processMeshJson(const char* msg, uint32_t msgId, uint8_t appId, uint8_t ttl, const uint8_t* src) {
+  JsonDocument doc;
+  if (deserializeJson(doc, msg) == DeserializationError::Ok) {
+
+    // Forwarded POCSAG: {"ric":200,"func":3,"msg":"..."}
+    if (doc["msg"].is<const char*>()) {
+      uint32_t    ric       = doc["ric"] | 0;
+      const char* pocsagMsg = doc["msg"];
+
+      // Time beacon via mesh — sync clock even if POCSAG protocol is off
+      if (ric == timePocRic) {
+        applyPocsagTime(pocsagMsg);
+        injectEspNow2Message(msg, msgId, appId, ttl, src);
+        return true;
+      }
+
+      bool excluded = false;
+      for (int i = 0; i < excludedRicsCount; i++)
+        if (ric == (uint32_t)excludedRics[i]) { excluded = true; break; }
+      if (excluded) {
+        LOG("[MESH→POCSAG] RIC=%lu excluded — skipping display\n", (unsigned long)ric);
+        injectEspNow2Message(msg, msgId, appId, ttl, src);
+        return true;
+      }
+      LOG("[MESH→POCSAG] RIC=%lu msg='%s'\n", (unsigned long)ric, pocsagMsg);
+      injectEspNow2Message(msg, msgId, appId, ttl, src);
+#if RECV_POCSAG
+      char pocBuf[POCSAG_MSG_MAX_LEN + 1] = {};
+      strncpy(pocBuf, pocsagMsg, POCSAG_MSG_MAX_LEN);
+      if (ric == callsignRic) {
+        int len = strlen(pocBuf);
+        while (len > 0 && pocBuf[len - 1] >= '0' && pocBuf[len - 1] <= '9')
+          pocBuf[--len] = '\0';
+      }
+      injectDisplayMessage(pocBuf, nullptr, true, ric);
+#endif
+      return true;
+    }
+
+    // Sensor node reading: {"name":"node","temp":"23.5"} — log, no display
+    if (doc["temp"].is<const char*>() || doc["temp"].is<float>()) {
+      const char* name = doc["name"] | "unknown";
+      float temp = doc["temp"] | 0.0f;
+      LOG("[MESH] Sensor \"%s\" temp=%.1f\n", name, temp);
+      injectEspNow2Message(msg, msgId, appId, ttl, src);
+      return true;
+    }
+  }
+  return false;
+}
+
 static void processMeshPacket(const uint8_t* data, int len) {
   if (len < (int)sizeof(MeshPacket)) { LOG("[MESH] Packet too short (%d bytes)\n", len); return; }
   const MeshPacket* p = (const MeshPacket*)data;
@@ -223,6 +277,7 @@ static void processMeshPacket(const uint8_t* data, int len) {
 
   // PONG with appId 0xFF = coordinator replied to our PING — save its MAC and announce
   if (p->type == MESH_TYPE_PONG && p->appId == 0xFF) {
+    if (home.active) return;   // v2: only the coordinator with our Home key
     mesh.setCoordinatorMac((uint8_t*)p->srcMac);
     LOG("[MESH] Coordinator found: %02X:%02X:%02X:%02X:%02X:%02X\n",
       p->srcMac[0], p->srcMac[1], p->srcMac[2],
@@ -271,62 +326,76 @@ static void processMeshPacket(const uint8_t* data, int len) {
   }
 
   // 0x01 = sensor/data payload — could be forwarded POCSAG or sensor readings
-  if (p->appId == 0x01) {
-    JsonDocument doc;
-    if (deserializeJson(doc, msg) == DeserializationError::Ok) {
-
-      // Forwarded POCSAG: {"ric":200,"func":3,"msg":"..."}
-      if (doc["msg"].is<const char*>()) {
-        uint32_t    ric       = doc["ric"] | 0;
-        const char* pocsagMsg = doc["msg"];
-
-        // Time beacon via mesh — sync clock even if POCSAG protocol is off
-        if (ric == timePocRic) {
-          applyPocsagTime(pocsagMsg);
-          injectEspNow2Message(msg, p->msgId, p->appId, p->ttl, p->srcMac);
-          return;
-        }
-
-        bool excluded = false;
-        for (int i = 0; i < excludedRicsCount; i++)
-          if (ric == (uint32_t)excludedRics[i]) { excluded = true; break; }
-        if (excluded) {
-          LOG("[MESH→POCSAG] RIC=%lu excluded — skipping display\n", (unsigned long)ric);
-          injectEspNow2Message(msg, p->msgId, p->appId, p->ttl, p->srcMac);
-          return;
-        }
-        LOG("[MESH→POCSAG] RIC=%lu msg='%s'\n", (unsigned long)ric, pocsagMsg);
-        injectEspNow2Message(msg, p->msgId, p->appId, p->ttl, p->srcMac);
-#if RECV_POCSAG
-        char pocBuf[POCSAG_MSG_MAX_LEN + 1] = {};
-        strncpy(pocBuf, pocsagMsg, POCSAG_MSG_MAX_LEN);
-        if (ric == callsignRic) {
-          int len = strlen(pocBuf);
-          while (len > 0 && pocBuf[len - 1] >= '0' && pocBuf[len - 1] <= '9')
-            pocBuf[--len] = '\0';
-        }
-        injectDisplayMessage(pocBuf, nullptr, true, ric);
-#endif
-        return;
-      }
-
-      // Sensor node reading: {"name":"node","temp":"23.5"} — log, no display
-      if (doc["temp"].is<const char*>() || doc["temp"].is<float>()) {
-        const char* name = doc["name"] | "unknown";
-        float temp = doc["temp"] | 0.0f;
-        LOG("[MESH] Sensor \"%s\" temp=%.1f\n", name, temp);
-        injectEspNow2Message(msg, p->msgId, p->appId, p->ttl, p->srcMac);
-        return;
-      }
-    }
-  }
+  if (p->appId == 0x01 && processMeshJson(msg, p->msgId, p->appId, p->ttl, p->srcMac)) return;
 
   // Everything else goes to the ESP-NOW2 log
   injectEspNow2Message(msg, p->msgId, p->appId, p->ttl, p->srcMac);
 }
 
+// v2 packets, from mesh.update() in loop()
+static void onMeshMessageV2(const MeshPacketV2* packet, const uint8_t* payload, size_t len, bool is112, const uint8_t*) {
+  if (homeReceive(mesh, packet, payload, len)) return;
+  if (!recvEspnow2Enabled || len == 0 || packet->payloadType == UM_PAYLOAD_SENSOR_BINARY) return;
+
+  char msg[UM_MAX_PAYLOAD_SIZE + 1];
+  if (len > UM_MAX_PAYLOAD_SIZE) len = UM_MAX_PAYLOAD_SIZE;
+  for (size_t i = 0; i < len; i++) msg[i] = (payload[i] < ' ') ? ' ' : (char)payload[i];
+  msg[len] = '\0';
+
+  bool isHome = homeIsHome(mesh, packet);
+  LOG("[MESH] v2 %s type=0x%02X appId=0x%02X src=%02X:%02X:%02X:%02X:%02X:%02X msg=\"%s\"\n",
+    is112 ? "112" : isHome ? "home" : "public", packet->payloadType, packet->appId,
+    packet->srcMac[0], packet->srcMac[1], packet->srcMac[2],
+    packet->srcMac[3], packet->srcMac[4], packet->srcMac[5], msg);
+
+  // Emergency messages and messages with our Home key go on the display; the public channel only in the log
+  bool isText = packet->payloadType == UM_PAYLOAD_CHAT_TEXT || packet->payloadType == UM_PAYLOAD_EMERGENCY_TEXT;
+  if (is112 || (isHome && isText)) {
+    injectEspNow2Message(msg, packet->messageId, packet->appId, packet->ttl, packet->srcMac);
+#if RECV_POCSAG
+    applyDisplayMessageState(msg, is112 ? icon112File : nullptr, true, is112);   // no icon: the ESP-Now one
+#endif
+    return;
+  }
+
+  if (!isText) {
+    for (int i = 0; i < excludedAppIdsCount; i++)
+      if (packet->appId == excludedAppIds[i]) return;
+  }
+  if (isHome && packet->appId == 0x01 &&
+      processMeshJson(msg, packet->messageId, packet->appId, packet->ttl, packet->srcMac)) return;
+  injectEspNow2Message(msg, packet->messageId, packet->appId, packet->ttl, packet->srcMac);
+}
+
+static String sensorJson() {
+  JsonDocument doc;
+  doc["name"] = mdnsName;
+  doc["temp"] = serialized(String(sht31Temp, 1));
+  doc["hum"]  = serialized(String(sht31Hum,  1));
+  String payload;
+  if (!doc.overflowed()) serializeJson(doc, payload);
+  return payload;   // empty when memory ran out
+}
+
 void loopMesh() {
   unsigned long now = millis();
+
+  if (homeChanged) {
+    homeChanged = false;
+    homeSetup(mesh);
+    meshLastSensor = now - MESH_SENSOR_INTERVAL;
+  }
+
+  // With a Home key: v2. The library registers us every minute, so no heartbeat and no name of our own.
+  if (home.active) {
+    if (homeLoop(mesh) && sht31Available && now - meshLastSensor >= MESH_SENSOR_INTERVAL) {
+      meshLastSensor = now;
+      String payload = sensorJson();
+      bool ok = payload.length() > 0 && mesh.sendHome(UM_PAYLOAD_SENSOR_JSON, 0x01, payload);
+      LOG("[HOME] Sensor%s: %s\n", ok ? "" : " NOT SENT", payload.c_str());
+    }
+    return;
+  }
 
   // Not connected yet — keep pinging to find coordinator
   if (!mesh.isCoordinatorFound()) {
@@ -353,13 +422,8 @@ void loopMesh() {
   if (now - meshLastSensor >= MESH_SENSOR_INTERVAL) {
     meshLastSensor = now;
     if (sht31Available) {
-      JsonDocument doc;
-      doc["name"] = mdnsName;
-      doc["temp"] = serialized(String(sht31Temp, 1));
-      doc["hum"]  = serialized(String(sht31Hum,  1));
-      String payload;
-      serializeJson(doc, payload);
-      mesh.sendToCoordinator(0x01, payload);
+      String payload = sensorJson();
+      if (payload.length() > 0) mesh.sendToCoordinator(0x01, payload);
       LOG("[MESH] Sensor: %s\n", payload.c_str());
     }
   }
@@ -453,6 +517,12 @@ void onReceive(const esp_now_recv_info_t* info, const uint8_t* inData, int inLen
 #endif  // RECV_POCSAG
 
 #if RECV_ESPNOW2
+  // UniversalMesh v2: into the library's queue, mesh.update() in loop() takes it from there
+  if (home.active && umIsValidPacketV2(inData, inLen)) {
+    meshFeed()(inData, inLen, info->src_addr, info->rx_ctrl ? info->rx_ctrl->rssi : 0, &mesh);
+    return;
+  }
+
   // UniversalMesh packet types: PING(0x12) PONG(0x13) ACK(0x14) DATA(0x15) and secure variants
   if (type >= MESH_TYPE_PING && type <= MESH_TYPE_PARANOID_DATA) {
     processMeshPacket(inData, inLen);
@@ -533,6 +603,8 @@ void setupReceiver() {
     while (true) delay(1000);
   }
   LOG("[MESH] Node started on channel %d — scanning for coordinator\n", wifiChannel);
+  mesh.onReceiveV2(onMeshMessageV2);
+  homeSetup(mesh);
   // Re-register our own callback so POCSAG/DMR raw packets still work
   esp_now_register_recv_cb(onReceive);
 #else
@@ -556,7 +628,8 @@ void setupReceiver() {
   meshLastHeartbeat = millis() - MESH_HEARTBEAT_INTERVAL;
   meshLastSensor    = millis() - MESH_SENSOR_INTERVAL;
   // Send initial PING — loopMesh() will keep retrying until coordinator replies
-  mesh.send(meshBroadcast, MESH_TYPE_PING, 0x00,
-            (const uint8_t*)mdnsName, strlen(mdnsName), 4);
+  if (!home.active)
+    mesh.send(meshBroadcast, MESH_TYPE_PING, 0x00,
+              (const uint8_t*)mdnsName, strlen(mdnsName), 4);
 #endif
 }

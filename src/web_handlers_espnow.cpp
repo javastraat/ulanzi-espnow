@@ -29,9 +29,11 @@ void registerEspNowHandlers() {
 
   webServer.on("/api/espnow/v2log", HTTP_GET, []() {
 #if RECV_ESPNOW2
-    char buf[2048];
-    int n = 0;
-    n += snprintf(buf + n, sizeof(buf) - n, "{\"count\":%lu,\"log\":[", (unsigned long)wsCountEspNow2);
+    String out;
+    out.reserve(2048);
+    char buf[POCSAG_MSG_MAX_LEN * 2 + 128];   // one entry
+    snprintf(buf, sizeof(buf), "{\"count\":%lu,\"log\":[", (unsigned long)wsCountEspNow2);
+    out += buf;
     bool first = true;
     uint32_t seenIds[POCSAG_LOG_SIZE] = {};
     uint8_t  seenCount = 0;
@@ -49,7 +51,7 @@ void registerEspNowHandlers() {
         if (seenIds[j] == wsEspNow2Log[idx].msgId) { dup = true; break; }
       if (dup) continue;
       seenIds[seenCount++] = wsEspNow2Log[idx].msgId;
-      if (!first) n += snprintf(buf + n, sizeof(buf) - n, ",");
+      if (!first) out += ",";
       first = false;
       shown++;
       // Escape message for JSON
@@ -60,16 +62,17 @@ void registerEspNowHandlers() {
         safe[si++] = c;
       }
       safe[si] = '\0';
-      n += snprintf(buf + n, sizeof(buf) - n,
+      snprintf(buf, sizeof(buf),
         "{\"msg\":\"%s\",\"ts\":\"%s\",\"appId\":%u,\"msgId\":%lu,\"ttl\":%u,\"relay\":\"%s\"}",
         safe, wsEspNow2Log[idx].ts,
         wsEspNow2Log[idx].appId,
         (unsigned long)wsEspNow2Log[idx].msgId,
         wsEspNow2Log[idx].ttl,
         wsEspNow2Log[idx].relay);
+      out += buf;
     }
-    snprintf(buf + n, sizeof(buf) - n, "]}");
-    webServer.send(200, "application/json", buf);
+    out += "]}";
+    webServer.send(200, "application/json", out);
 #else
     webServer.send(200, "application/json", "{\"count\":0,\"log\":[]}");
 #endif
@@ -88,14 +91,56 @@ void registerEspNowHandlers() {
     for (int i = 0; i < excludedAppIdsCount; i++) { if (i) exclApps += ","; exclApps += String(excludedAppIds[i]); }
     exclApps += "]";
 
-    char buf[320];
+    // The Home key itself is never sent to the page, only whether there is one
+    char buf[448];
     snprintf(buf, sizeof(buf),
-      "{\"time_ric\":%lu,\"call_ric\":%lu,\"excl_rics\":%s,\"excl_appids\":%s}",
+      "{\"time_ric\":%lu,\"call_ric\":%lu,\"excl_rics\":%s,\"excl_appids\":%s,"
+      "\"home_name\":\"%s\",\"home_key_set\":%s,\"home_state\":%u}",
       (unsigned long)timePocRic,
       (unsigned long)callsignRic,
       excl.c_str(),
-      exclApps.c_str());
+      exclApps.c_str(),
+      homeChannelName,
+      homeKey[0] ? "true" : "false",
+      (unsigned)homeState);
     webServer.send(200, "application/json", buf);
+  });
+
+  // Home channel state for the page's own refresh: 0 = no key (v1), 1 = searching, 2 = connected
+  webServer.on("/api/espnow/home", HTTP_GET, []() {
+    String coord;   // the name comes from the coordinator: escape it
+    if (homeState == HOME_CONNECTED)
+      for (const char* c = homeCoordinator; *c; c++) {
+        if (*c == '"' || *c == '\\') coord += '\\';
+        if ((uint8_t)*c >= ' ') coord += *c;
+      }
+    webServer.send(200, "application/json",
+      "{\"state\":" + String((unsigned)homeState) + ",\"coordinator\":\"" + coord + "\"}");
+  });
+
+  // name + key: use the Home channel. An empty key keeps the one we have; remove=1 goes back to v1.
+  webServer.on("/api/espnow/home", HTTP_POST, []() {
+    if (webServer.arg("remove") == "1") {
+      homeKey[0] = '\0';
+    } else {
+      String name = webServer.arg("name"); name.trim();
+      String key  = webServer.arg("key");  key.trim();
+      const char* error = nullptr;
+      if (name.length() < 1 || name.length() >= sizeof(homeChannelName)) error = "Channel name: 1 to 23 characters";
+      if (name == "1" || name == "112") error = "1 and 112 are the public channels";
+      for (char c : name) if (!isalnum((uint8_t)c) && c != '-' && c != '_') error = "Channel name: letters, digits, - and _";
+      if (key.length() > 0 && (key.length() < 16 || key.length() >= sizeof(homeKey))) error = "Home key: 16 to 32 characters";
+      if (key.length() == 0 && !homeKey[0]) error = "Enter the Home key of your coordinator";
+      if (error) {
+        webServer.send(400, "application/json", String("{\"ok\":false,\"error\":\"") + error + "\"}");
+        return;
+      }
+      strlcpy(homeChannelName, name.c_str(), sizeof(homeChannelName));
+      if (key.length() > 0) strlcpy(homeKey, key.c_str(), sizeof(homeKey));
+    }
+    homeChanged = true;   // loopMesh() applies it
+    saveSettings();
+    webServer.send(200, "application/json", "{\"ok\":true}");
   });
 
   webServer.on("/api/espnow", HTTP_POST, []() {

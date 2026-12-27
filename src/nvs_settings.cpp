@@ -136,6 +136,8 @@ void loadSettings() {
   recvPocsagEnabled  = p.getBool("recv_pocsag",  true);
   recvDmrEnabled     = p.getBool("recv_dmr",     false);
   recvEspnow2Enabled = p.getBool("recv_espnow2", false);
+  strlcpy(homeChannelName, p.getString("home_name", "home").c_str(), sizeof(homeChannelName));
+  strlcpy(homeKey,         p.getString("home_key",  "").c_str(),     sizeof(homeKey));
   // POCSAG RIC settings
   timePocRic  = p.getUInt("ric_time",  TIME_POCSAG_RIC);
   callsignRic = p.getUInt("ric_call",  CALLSIGN_RIC);
@@ -170,6 +172,7 @@ void loadSettings() {
   { String s = p.getString("icon_poc",  "");  s.trim(); strncpy(iconPocsagFile, s.c_str(), 31); iconPocsagFile[31] = '\0'; }
   { String s = p.getString("icon_hass", "");  s.trim(); strncpy(iconHassFile,   s.c_str(), 31); iconHassFile[31]   = '\0'; }
   { String s = p.getString("icon_web",  "");  s.trim(); strncpy(iconWebFile,    s.c_str(), 31); iconWebFile[31]    = '\0'; }
+  { String s = p.getString("icon_112",  "");  s.trim(); strncpy(icon112File,    s.c_str(), 31); icon112File[31]    = '\0'; }
   // Screensaver
   screensaverEnabled    = p.getBool   ("scr_en",      false);
   screensaverTimeoutSec = p.getUShort ("scr_timeout", 60);
@@ -243,6 +246,8 @@ void saveSettings() {
   p.putBool("recv_pocsag",  recvPocsagEnabled);
   p.putBool("recv_dmr",     recvDmrEnabled);
   p.putBool("recv_espnow2", recvEspnow2Enabled);
+  p.putString("home_name", homeChannelName);
+  p.putString("home_key",  homeKey);
   // POCSAG RIC settings
   p.putUInt("ric_time",  timePocRic);
   p.putUInt("ric_call",  callsignRic);
@@ -263,6 +268,7 @@ void saveSettings() {
   p.putString("icon_poc",  iconPocsagFile);
   p.putString("icon_hass", iconHassFile);
   p.putString("icon_web",  iconWebFile);
+  p.putString("icon_112",  icon112File);
   // Screensaver
   p.putBool   ("scr_en",      screensaverEnabled);
   p.putUShort ("scr_timeout", screensaverTimeoutSec);

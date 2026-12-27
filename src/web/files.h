@@ -209,7 +209,7 @@ static const char PAGE_FILES[] PROGMEM =
                        border-radius:4px;cursor:pointer;font-size:.8em;flex-shrink:0">Show</button>
       </div>
     </div>
-    <div style="padding:8px 0">
+    <div style="padding:8px 0;border-bottom:1px solid var(--border-color)">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
         <span class="metric-label">Web Message</span>
         <img id="prev-web" src="" alt="" style="height:24px;width:auto;image-rendering:pixelated;border-radius:2px;display:none">
@@ -221,6 +221,22 @@ static const char PAGE_FILES[] PROGMEM =
           <option value="">(none)</option>
         </select>
         <button onclick="showIcon('icon-web')"
+                style="background:#444;color:#fff;border:none;padding:4px 10px;
+                       border-radius:4px;cursor:pointer;font-size:.8em;flex-shrink:0">Show</button>
+      </div>
+    </div>
+    <div style="padding:8px 0">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
+        <span class="metric-label">Emergency 112</span>
+        <img id="prev-112" src="" alt="" style="height:24px;width:auto;image-rendering:pixelated;border-radius:2px;display:none">
+      </div>
+      <div style="display:flex;gap:6px">
+        <select id="icon-112" onchange="onIconChange('icon-112','prev-112')"
+                style="flex:1;min-width:0;padding:4px 6px;background:var(--bg-secondary);
+                       color:var(--text-color);border:1px solid var(--border-color);border-radius:4px;font-size:.88em">
+          <option value="">(none)</option>
+        </select>
+        <button onclick="showIcon('icon-112')"
                 style="background:#444;color:#fff;border:none;padding:4px 10px;
                        border-radius:4px;cursor:pointer;font-size:.8em;flex-shrink:0">Show</button>
       </div>
@@ -399,10 +415,11 @@ function downloadIcon(){
   var st=document.getElementById('icon-status');
   if(!id){st.textContent='Enter an icon ID.';st.style.color='#dc3545';return;}
   st.textContent='Fetching\u2026';st.style.color='var(--text-muted)';
-  // Fetch via ESP32 proxy (avoids CORS issues)
-  fetch('/api/icons/proxy?id='+encodeURIComponent(id))
+  // The browser fetches the icon itself: an HTTPS connection takes too much of the clock's memory
+  fetch('https://developer.lametric.com/content/apps/icon_thumbs/'+encodeURIComponent(id))
+  .catch(function(){throw new Error('icon not found, or no connection to LaMetric');})
   .then(function(r){
-    if(!r.ok)throw new Error('HTTP '+r.status);
+    if(!r.ok)throw new Error('LaMetric answered HTTP '+r.status);
     var ct=r.headers.get('content-type')||'';
     return r.blob().then(function(blob){return{blob:blob,ct:ct};});
   })
@@ -522,7 +539,8 @@ function saveIcons(){
           +'&bat_icon='+encodeURIComponent(document.getElementById('icon-bat').value)
           +'&poc_icon='+encodeURIComponent(document.getElementById('icon-poc').value)
           +'&hass_icon='+encodeURIComponent(document.getElementById('icon-hass').value)
-          +'&web_icon='+encodeURIComponent(document.getElementById('icon-web').value);
+          +'&web_icon='+encodeURIComponent(document.getElementById('icon-web').value)
+          +'&e112_icon='+encodeURIComponent(document.getElementById('icon-112').value);
   fetch('/api/icons',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
   .then(function(r){return r.json();}).then(function(d){
     ['icon-assign-status','icon-msg-status'].forEach(function(id){
@@ -543,6 +561,7 @@ function loadIcons(){
       populateIconSelect('icon-poc', 'prev-poc', files,d.poc||'');
       populateIconSelect('icon-hass','prev-hass',files,d.hass||'');
       populateIconSelect('icon-web', 'prev-web', files,d.web||'');
+      populateIconSelect('icon-112', 'prev-112', files,d.e112||'');
     }).catch(function(){});
   }).catch(function(){});
 }

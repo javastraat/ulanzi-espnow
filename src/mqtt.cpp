@@ -804,13 +804,13 @@ static void mqttTaskFn(void*) {
   _mac[12] = '\0';
 
   for (;;) {
-    if (!mqttEnabled || WiFi.status() != WL_CONNECTED) {
+    if (!mqttEnabled || otaInProgress || WiFi.status() != WL_CONNECTED) {
       if (_mqtt.connected()) {
         _mqtt.disconnect();
         _connected = false;
       }
       strncpy(_statusMsg,
-        mqttEnabled ? "No WiFi" : "Disabled",
+        !mqttEnabled ? "Disabled" : otaInProgress ? "Firmware update" : "No WiFi",
         sizeof(_statusMsg));
       vTaskDelay(pdMS_TO_TICKS(5000));
       continue;

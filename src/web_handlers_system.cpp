@@ -11,6 +11,8 @@
 #include <esp_partition.h>
 #include <Update.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <esp_heap_caps.h>
 extern "C" {
 #include <nvs_flash.h>
 #include <nvs.h>
@@ -20,36 +22,48 @@ extern "C" {
 
 static bool otaUploadMenuArmed = false;
 
-// Pick firmware/version URLs based on actual flash chip size and beta flag.
-static void getOtaUrls(bool beta, const char*& firmwareUrl, const char*& versionUrl) {
-  bool is4mb = (ESP.getFlashChipSize() <= 4 * 1024 * 1024);
-  if (is4mb) {
-    firmwareUrl = beta ? OTA_FIRMWARE_BETA_4MB_URL : OTA_FIRMWARE_4MB_URL;
-    versionUrl  = beta ? OTA_VERSION_BETA_4MB_URL  : OTA_VERSION_4MB_URL;
-  } else {
-    firmwareUrl = beta ? OTA_FIRMWARE_BETA_URL : OTA_FIRMWARE_URL;
-    versionUrl  = beta ? OTA_VERSION_BETA_URL  : OTA_VERSION_URL;
+// Firmware URL for this flash chip size. The Firmware page downloads in the browser; this one is for the button menu.
+static const char* otaFirmwareUrl(bool beta) {
+  if (ESP.getFlashChipSize() <= 4 * 1024 * 1024) return beta ? OTA_FIRMWARE_BETA_4MB_URL : OTA_FIRMWARE_4MB_URL;
+  return beta ? OTA_FIRMWARE_BETA_URL : OTA_FIRMWARE_URL;
+}
+
+// An HTTPS connection takes about 45 KB of memory for as long as it lasts. With less than this free the rest of the clock
+// (MQTT, icons, mesh) stops working meanwhile and the connection fails anyway.
+constexpr size_t HTTPS_MIN_MEMORY = 50000;
+
+static bool httpsBegin(HTTPClient& http, WiFiClientSecure& client, const char* url) {
+  size_t usable = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (usable < HTTPS_MIN_MEMORY) {
+    LOG("[HTTPS] Not enough memory: %u bytes free\n", (unsigned)usable);
+    return false;
   }
+  client.setInsecure();              // no certificate check, as before
+  client.setHandshakeTimeout(10);    // seconds; the default is 120
+  http.setConnectTimeout(8000);
+  http.setTimeout(8000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  return http.begin(client, url);
 }
 
 bool startOtaDownloadFromGithub(const char* version, String* errorOut, int* writtenOut) {
   const bool useBeta = (version && String(version) == "beta");
-  const char* url; const char* verUrl;
-  getOtaUrls(useBeta, url, verUrl);
+  const char* url = otaFirmwareUrl(useBeta);
   LOG("[OTA-DL] Downloading: %s\n", url);
 
   otaInProgress = true;
   otaLastBarW   = -1;
   drawUpdate();
+  delay(300);   // the MQTT task disconnects now, which frees memory for HTTPS
 
+  WiFiClientSecure client;   // before http: has to outlive it
   HTTPClient http;
-  http.begin(url);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  int code = http.GET();
+  bool enough = httpsBegin(http, client, url);
+  int code = enough ? http.GET() : 0;
   if (code != 200) {
     otaInProgress = false;
     drawError();
-    if (errorOut) *errorOut = "HTTP " + String(code);
+    if (errorOut) *errorOut = enough ? "HTTP " + String(code) : String("not enough memory, reboot and try again");
     http.end();
     return false;
   }
@@ -75,18 +89,28 @@ bool startOtaDownloadFromGithub(const char* version, String* errorOut, int* writ
   }
 
   int written = 0;
-  while (http.connected() && (totalSize < 0 || written < totalSize)) {
+  unsigned long lastData = millis();
+  while (http.connected() && (totalSize < 0 || written < totalSize) && millis() - lastData < 15000) {
     int avail = stream->available();
     if (avail > 0) {
       int n = stream->readBytes(buf, min(avail, 1024));
       Update.write(buf, n);
       written += n;
+      lastData = millis();
     } else {
       delay(1);
     }
   }
   free(buf);
   http.end();
+
+  if (totalSize > 0 && written != totalSize) {
+    Update.abort();
+    otaInProgress = false;
+    drawError();
+    if (errorOut) *errorOut = "download stopped at " + String(written) + " of " + String(totalSize) + " bytes";
+    return false;
+  }
 
   if (!Update.end(true)) {
     otaInProgress = false;
@@ -153,11 +177,14 @@ void registerSystemHandlers() {
     const char* arduinoVer = "unknown";
 #endif
 
-    char buf[900];
+    // free_heap also counts instruction RAM that normal data can't use; the usable_ values don't
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+
+    char buf[1000];
     snprintf(buf, sizeof(buf),
       "{\"chip_model\":\"%s\",\"chip_rev\":%d,\"cpu_cores\":%d,\"cpu_mhz\":%d,"
       "\"cpu_temp\":%.1f,\"heap_size\":%u,\"free_heap\":%u,\"min_free_heap\":%u,"
-      "\"max_alloc_heap\":%u,\"psram_size\":%u,\"free_psram\":%u,"
+      "\"usable_heap\":%u,\"min_usable_heap\":%u,\"max_alloc_heap\":%u,\"psram_size\":%u,\"free_psram\":%u,"
       "\"flash_mb\":%u,\"flash_speed_mhz\":%u,\"flash_mode\":\"%s\","
       "\"sketch_kb\":%u,\"free_sketch_kb\":%u,\"sketch_md5\":\"%s\","
       "\"running_partition\":\"%s\","
@@ -170,6 +197,7 @@ void registerSystemHandlers() {
       (int)ESP.getCpuFreqMHz(),
       cpuTemp,
       ESP.getHeapSize(), ESP.getFreeHeap(), ESP.getMinFreeHeap(),
+      (unsigned)heap_caps_get_free_size(caps), (unsigned)heap_caps_get_minimum_free_size(caps),
       ESP.getMaxAllocHeap(), ESP.getPsramSize(), ESP.getFreePsram(),
       ESP.getFlashChipSize() / 1024 / 1024,
       ESP.getFlashChipSpeed() / 1000000, fmStr,
@@ -272,46 +300,6 @@ void registerSystemHandlers() {
     webServer.send(200, "application/json", json);
   });
 
-  // ── Online firmware download → flash (streams from URL into OTA partition) ──
-  webServer.on("/api/ota-download", HTTP_POST, []() {
-    String version = webServer.arg("version");
-    String err;
-    int written = 0;
-    if (!startOtaDownloadFromGithub(version.c_str(), &err, &written)) {
-      webServer.send(500, "text/plain", "ERROR: " + err);
-      return;
-    }
-    webServer.send(200, "text/plain", "SUCCESS (" + String(written) + " bytes)");
-  });
-
-  // ── Remote firmware info (HEAD for size, GET for version) ────────────────
-  // Called async by the firmware page after load — avoids blocking page render.
-  webServer.on("/api/remote-fw-info", HTTP_GET, []() {
-    bool isBeta = (String(FIRMWARE_VERSION).indexOf("_BETA") >= 0);
-    const char* otaUrl; const char* versionUrl;
-    getOtaUrls(isBeta, otaUrl, versionUrl);
-
-    int    remoteSize    = 0;
-    String latestVersion = "N/A";
-
-    if (WiFi.isConnected()) {
-      HTTPClient http;
-      http.begin(otaUrl);
-      http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-      if (http.sendRequest("HEAD") > 0) remoteSize = http.getSize();
-      http.end();
-
-      http.begin(versionUrl);
-      http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-      if (http.GET() == 200) { latestVersion = http.getString(); latestVersion.trim(); }
-      http.end();
-    }
-
-    String json = "{\"remote_size\":" + String(remoteSize) +
-                  ",\"latest_version\":\"" + latestVersion + "\"}";
-    webServer.send(200, "application/json", json);
-  });
-
   // ── OTA confirm / cancel ─────────────────────────────────────────────────
   webServer.on("/api/ota-confirm", HTTP_POST, []() {
     otaAwaitingConfirm = false;
@@ -381,7 +369,7 @@ void registerSystemHandlers() {
       HTTPUpload& up = webServer.upload();
       if (up.status == UPLOAD_FILE_START) {
         LOG("[OTA-WEB] Start: %s\n", up.filename.c_str());
-        otaUploadMenuArmed = otaReadyMode;
+        otaUploadMenuArmed = otaReadyMode || webServer.hasArg("confirm");   // confirm: online update
         otaInProgress = true;
         if (otaUploadMenuArmed) drawUpdate();
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
@@ -401,6 +389,11 @@ void registerSystemHandlers() {
           LOG("[OTA-WEB] end() failed: %s\n", Update.errorString());
           otaUploadMenuArmed = false;
         }
+      } else if (up.status == UPLOAD_FILE_ABORTED) {   // browser gone: keep the current firmware
+        Update.abort();
+        otaInProgress = false;
+        otaUploadMenuArmed = false;
+        LOG("[OTA-WEB] Upload stopped\n");
       }
     }
   );

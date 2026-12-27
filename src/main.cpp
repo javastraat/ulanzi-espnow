@@ -75,6 +75,7 @@ char iconBatFile[32]    = "";
 char iconPocsagFile[32] = "";
 char iconHassFile[32]   = "";
 char iconWebFile[32]    = "";
+char icon112File[32]    = "";   // emergency messages
 
 // POCSAG display state
 #if RECV_POCSAG
@@ -82,6 +83,7 @@ char  pocsagMsg[POCSAG_MSG_MAX_LEN + 1] = {};
 int   pocsagMsgLen        = 0;
 bool  pocsagMsgActive     = false;
 bool  pocsagMsgUseCustomIcon = false;
+bool  pocsagMsgEmergency  = false;
 bool  pocsagIsScrolling   = false;
 int   pocsagScrollX       = 0;
 int   pocsagScrollPass    = 0;
@@ -197,6 +199,13 @@ uint32_t excludedRics[EXCLUDED_RICS_MAX] = {};
 uint8_t  excludedRicsCount = 0;
 uint8_t  excludedAppIds[EXCLUDED_APPIDS_MAX] = {};
 uint8_t  excludedAppIdsCount = 0;
+
+// UniversalMesh Home channel (v2)
+char homeChannelName[24] = "home";
+char homeKey[33]         = "";
+volatile bool homeChanged = false;
+volatile HomeState homeState = HOME_OFF;
+char homeCoordinator[20] = "";
 
 // Screensaver
 bool          screensaverEnabled    = false;

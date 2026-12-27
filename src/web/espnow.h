@@ -97,7 +97,7 @@ static const char PAGE_ESPNOW[] PROGMEM =
                 padding:8px 0">
       <div>
         <div style="font-weight:600;font-size:.92em">UniversalMesh</div>
-        <div style="font-size:.78em;color:var(--text-muted)">UniversalMesh v2 protocol</div>
+        <div style="font-size:.78em;color:var(--text-muted)">Messages and readings from the mesh</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="tog-espnow2" onchange="saveMode()">
@@ -119,7 +119,43 @@ static const char PAGE_ESPNOW[] PROGMEM =
     </div>
   </div>
 
-  <!-- Card 3: POCSAG Messages -->
+  <!-- Card 3: UniversalMesh Home channel -->
+  <div class="card">
+    <h3>UniversalMesh Home Channel</h3>
+    <div style="font-size:.82em;color:var(--text-muted);margin-bottom:12px">
+      With the Home key of your coordinator the clock uses UniversalMesh v2: its readings are encrypted and go only to
+      your own coordinator, which it finds by itself. Without a key it uses v1.
+    </div>
+    <div class="metric" style="border-bottom:1px solid var(--border-color);margin-bottom:12px">
+      <span class="metric-label">Status</span>
+      <span class="metric-value" id="home-state">-</span>
+    </div>
+    <div style="margin-bottom:14px">
+      <div style="font-size:.82em;color:var(--text-muted);margin-bottom:5px">Channel name
+        <span style="font-size:.9em">— the same as on the coordinator</span></div>
+      <input type="text" id="home-name" maxlength="23" value="home"
+             style="width:100%;background:var(--bg-secondary);color:var(--text-color);
+                    border:1px solid var(--border-color);border-radius:4px;
+                    padding:5px 8px;font-size:1em;box-sizing:border-box">
+    </div>
+    <div style="margin-bottom:14px">
+      <div style="font-size:.82em;color:var(--text-muted);margin-bottom:5px">Home key
+        <span style="font-size:.9em">— 16 to 32 characters, stored only in this clock</span></div>
+      <input type="password" id="home-key" maxlength="32" autocomplete="new-password"
+             style="width:100%;background:var(--bg-secondary);color:var(--text-color);
+                    border:1px solid var(--border-color);border-radius:4px;
+                    padding:5px 8px;font-size:1em;box-sizing:border-box">
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <span id="home-status" style="font-size:.82em;min-height:1em"></span>
+      <span style="white-space:nowrap">
+        <button onclick="saveHome(1)" class="btn btn-info" id="home-remove" style="display:none">Remove key</button>
+        <button onclick="saveHome(0)" class="btn btn-info">Save</button>
+      </span>
+    </div>
+  </div>
+
+  <!-- Card 4: POCSAG Messages -->
   <div class="card">
     <h3>POCSAG Messages</h3>
     <div class="metric" style="border-bottom:1px solid var(--border-color);margin-bottom:8px">
@@ -129,7 +165,7 @@ static const char PAGE_ESPNOW[] PROGMEM =
     <div id="poc-log"><span style="color:var(--text-muted);font-size:.85em">No messages yet.</span></div>
   </div>
 
-  <!-- Card 4: UniversalMesh Messages -->
+  <!-- Card 5: UniversalMesh Messages -->
   <div class="card">
     <h3>UniversalMesh Messages</h3>
     <div class="metric" style="border-bottom:1px solid var(--border-color);margin-bottom:8px">
@@ -139,7 +175,7 @@ static const char PAGE_ESPNOW[] PROGMEM =
     <div id="v2-log"><span style="color:var(--text-muted);font-size:.85em">No messages yet.</span></div>
   </div>
 
-  <!-- Card 5: Web Messages -->
+  <!-- Card 6: Web Messages -->
   <div class="card">
     <h3>Web Messages</h3>
     <div class="metric" style="border-bottom:1px solid var(--border-color);margin-bottom:8px">
@@ -149,7 +185,7 @@ static const char PAGE_ESPNOW[] PROGMEM =
     <div id="web-log"><span style="color:var(--text-muted);font-size:.85em">No messages yet.</span></div>
   </div>
 
-  <!-- Card 6: MQTT / HA Messages -->
+  <!-- Card 7: MQTT / HA Messages -->
   <div class="card">
     <h3>MQTT / HA Messages</h3>
     <div class="metric" style="border-bottom:1px solid var(--border-color);margin-bottom:8px">
@@ -180,6 +216,10 @@ static const char PAGE_ESPNOW[] PROGMEM =
               +'<td '+TL+'>RIC '+row.ric+'</td>'
               +'<td '+TM+'>'+escHtml(row.msg)+'</td>';
       });
+    }).catch(function(){});
+    fetch('/api/espnow/home').then(function(r){return r.json();}).then(function(d){
+      document.getElementById('home-state').textContent=
+        d.state==2?'v2, connected to '+d.coordinator:d.state==1?'v2, searching for the coordinator...':'v1 (no Home key)';
     }).catch(function(){});
     fetch('/api/espnow/v2log').then(function(r){return r.json();}).then(function(d){
       document.getElementById('v2-count').textContent=d.count||0;
@@ -226,6 +266,8 @@ static const char PAGE_ESPNOW[] PROGMEM =
     document.getElementById('call-ric').value=d.call_ric||8;
     document.getElementById('excl-rics').value=(d.excl_rics||[]).join(',');
     document.getElementById('excl-appids').value=(d.excl_appids||[]).join(',');
+    document.getElementById('home-name').value=d.home_name||'home';
+    homeKeySet(d.home_key_set);
   }).catch(function(){});
   fetch('/api/espnow/modes').then(function(r){return r.json();}).then(function(d){
     document.getElementById('tog-pocsag').checked=d.pocsag;
@@ -233,6 +275,23 @@ static const char PAGE_ESPNOW[] PROGMEM =
     document.getElementById('tog-espnow2').checked=d.espnow2;
   }).catch(function(){});
 })();
+function homeKeySet(set){
+  document.getElementById('home-key').placeholder=set?'set, leave empty to keep it':'not set';
+  document.getElementById('home-remove').style.display=set?'':'none';
+}
+function saveHome(remove){
+  var key=document.getElementById('home-key');
+  var body=remove?'remove=1':'name='+encodeURIComponent(document.getElementById('home-name').value)
+                            +'&key='+encodeURIComponent(key.value);
+  fetch('/api/espnow/home',{method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
+  .then(function(r){return r.json();}).then(function(d){
+    var s=document.getElementById('home-status');
+    s.textContent=d.ok?'Saved \u2714':d.error;
+    s.style.color=d.ok?'#4caf50':'#dc3545';
+    if(d.ok){ key.value=''; homeKeySet(!remove); setTimeout(function(){s.textContent='';},2500); }
+  }).catch(function(){});
+}
 function saveMode(){
   var body='pocsag='+(document.getElementById('tog-pocsag').checked?1:0)
           +'&dmr='+(document.getElementById('tog-dmr').checked?1:0)
