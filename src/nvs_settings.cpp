@@ -9,6 +9,7 @@
 // nvs_settings.cpp — NVS Preferences: load and save all user-configurable settings.
 #include "nvs_settings.h"
 #include "globals.h"
+#include "net_time.h"
 #include "transition.h"
 #include <Preferences.h>
 
@@ -146,6 +147,10 @@ void loadSettings() {
   recvEspnow2Enabled = p.getBool("recv_espnow2", false);
   strlcpy(homeChannelName, p.getString("home_name", "home").c_str(), sizeof(homeChannelName));
   strlcpy(homeKey,         p.getString("home_key",  "").c_str(),     sizeof(homeKey));
+  // Internet time and time zone (a damaged value gives the default)
+  ntpEnabled = p.getBool("ntp_en", true);
+  { String s = p.getString("ntp_server", TIME_SERVER_DEFAULT); strlcpy(ntpServer, validTimeServer(s.c_str()) ? s.c_str() : TIME_SERVER_DEFAULT, sizeof(ntpServer)); }
+  { String s = p.getString("tz",         TIME_ZONE_DEFAULT);   strlcpy(timeZone,  validTimeZone(s.c_str())   ? s.c_str() : TIME_ZONE_DEFAULT,   sizeof(timeZone)); }
   // POCSAG RIC settings
   timePocRic  = p.getUInt("ric_time",  TIME_POCSAG_RIC);
   callsignRic = p.getUInt("ric_call",  CALLSIGN_RIC);
@@ -256,6 +261,10 @@ void saveSettings() {
   p.putBool("recv_espnow2", recvEspnow2Enabled);
   p.putString("home_name", homeChannelName);
   p.putString("home_key",  homeKey);
+  // Internet time and time zone
+  p.putBool  ("ntp_en",     ntpEnabled);
+  p.putString("ntp_server", ntpServer);
+  p.putString("tz",         timeZone);
   // POCSAG RIC settings
   p.putUInt("ric_time",  timePocRic);
   p.putUInt("ric_call",  callsignRic);

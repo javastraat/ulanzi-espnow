@@ -15,6 +15,7 @@
 #include "mqtt.h"
 #include "globals.h"
 #include "sensor.h"
+#include "net_time.h"
 #include "nvs_settings.h"
 #include "display.h"
 #include "custom_apps.h"
@@ -690,9 +691,7 @@ static void _callback(char* topic, byte* payload, unsigned int length) {
 
   } else if (sub == "button/clear_rtc/command" && strcmp(val, "PRESS") == 0) {
     LOG("[MQTT] Clear RTC via HA\n");
-    if (rtcAvailable) ds1307Stop();
-    timeSynced   = false;
-    pocsagSynced = false;
+    clearTime();
     displayMode  = MODE_CLOCK;  // ensure scanner is visible immediately
 
   // ── Custom apps ─────────────────────────────────────────────────────────────

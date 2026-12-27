@@ -104,9 +104,11 @@
 <div class="card">
   <h3><span class="step">1</span>Which clock do you have?</h3>
   <select id="board" onchange="pickBoard(this.value)">
-    <option value="8mb" selected>Ulanzi TC001 (8 MB flash)</option>
-    <option value="4mb">Own build with an ESP32 with 4 MB flash</option>
+    <option value="8mb" selected>Ulanzi TC001, 8 MB version</option>
+    <option value="4mb">Ulanzi TC001, 4 MB version</option>
   </select>
+  <p>This is the size of the flash memory in your clock. Not sure? <a href="https://docs.espressif.com/projects/esptool/" target="_blank">esptool</a>
+     shows it: <code>esptool --port PORT flash-id</code></p>
 </div>
 
 <div class="card warn">
@@ -154,6 +156,8 @@
 <div class="card">
   <h3><span class="step">5</span>Make it yours</h3>
   <ul>
+    <li><strong>Settings</strong>: choose your time zone. The clock takes the time from the internet, and the standard
+        setting is Central Europe.</li>
     <li><strong>Files</strong>: get icons from the LaMetric gallery by number, and choose where they are used.</li>
     <li><strong>UniversalMesh</strong>: which messages the clock shows, and the Home key of your UniversalMesh coordinator.</li>
     <li><strong>MQTT</strong>: connect it to Home Assistant.</li>
@@ -166,8 +170,8 @@
 <div class="card">
   <h3>Problems?</h3>
   <ul>
-    <li><strong>A blue light keeps moving over the display:</strong> the clock has no time yet. It gets the time from its
-        clock chip, or from a POCSAG time message of an MMDVM hotspot or your mesh, not from the internet.</li>
+    <li><strong>A blue light keeps moving over the display:</strong> the clock has no time yet. It gets the time from the
+        internet, so check that it is on your WiFi and that <strong>Internet Time</strong> is on in its Settings page.</li>
     <li><strong>No serial port in the list:</strong> try another cable first. On Windows you may need the
         <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank">CH340 driver</a>.</li>
     <li><strong>Can't connect:</strong> close other programs and browser tabs that use the serial port, unplug the clock,
@@ -183,7 +187,7 @@
   <p>With <a href="https://docs.espressif.com/projects/esptool/" target="_blank">esptool</a> on the command line, before you install
      anything. It takes about 15 minutes. <code>PORT</code> is the serial port of the clock, such as <code>COM3</code> or
      <code>/dev/ttyUSB0</code>.</p>
-  <p>Save: <code>esptool --port PORT read-flash 0 0x800000 ulanzi-backup.bin</code><br>
+  <p>Save: <code>esptool --port PORT read-flash 0 ALL ulanzi-backup.bin</code><br>
      Put back: <code>esptool --port PORT write-flash 0 ulanzi-backup.bin</code></p>
   <p>Keep the file to yourself: it can contain your WiFi password.</p>
 </div>

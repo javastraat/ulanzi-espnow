@@ -9,6 +9,7 @@
 // sensor.cpp — DS1307 RTC (direct I2C) and SHT31 temperature/humidity sensor.
 #include "sensor.h"
 #include "globals.h"
+#include "net_time.h"
 #include <Wire.h>
 
 // ── DS1307 RTC ────────────────────────────────────────────────────────────────
@@ -44,7 +45,7 @@ bool ds1307Read(struct tm& t) {
 // Stop the DS1307 oscillator by setting the CH (clock halt) bit.
 // ds1307Read() checks this bit and returns false, so setupRTC() will not
 // restore the time on next boot — but rtcAvailable stays true so that
-// applyPocsagTime() can write back to the RTC when a time beacon arrives.
+// loopTime() can set the RTC again when the time comes in.
 void ds1307Stop() {
   Wire.beginTransmission(0x68);
   Wire.write(0x00);
@@ -69,19 +70,18 @@ void setupRTC() {
   Wire.begin(RTC_SDA_PIN, RTC_SCL_PIN);
   Wire.beginTransmission(0x68);
   if (Wire.endTransmission() != 0) {
-    LOG("[RTC] Not found — waiting for POCSAG time beacon\n");
+    LOG("[RTC] Not found — no time until the internet or the hotspot gives it\n");
     return;
   }
   rtcAvailable = true;
   struct tm t = {};
   if (!ds1307Read(t)) {
-    LOG("[RTC] Found but not running (lost power?) — waiting for POCSAG sync\n");
+    LOG("[RTC] Found but not running (lost power?) — waiting for the internet or the hotspot\n");
     return;
   }
-  time_t epoch = mktime(&t);
-  struct timeval tv = { .tv_sec = epoch, .tv_usec = 0 };
-  settimeofday(&tv, nullptr);
+  if (!setLocalClock(t)) return;
   timeSynced = true;
+  timeSource = TIME_RTC;
   LOG("[RTC] Time restored: %04d-%02d-%02d %02d:%02d:%02d\n",
     t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
     t.tm_hour, t.tm_min, t.tm_sec);

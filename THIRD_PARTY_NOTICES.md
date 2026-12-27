@@ -25,6 +25,10 @@ The table `BIGDIGITS` and the positions of the digits, adapted for this project.
   (https://creativecommons.org/licenses/by-nc-sa/4.0/)
 - Source: https://github.com/Blueforcer/awtrix3
 
+### Time zone rules — `src/web/settings.h`
+
+From the IANA time zone database, which is in the public domain: https://www.iana.org/time-zones
+
 ### Example icons and animations — `extras/icons/`, `extras/screensaver/`
 
 Collected as examples. They belong to their own makers and are not part of the firmware. Some come from the LaMetric icon

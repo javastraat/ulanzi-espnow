@@ -99,6 +99,7 @@ static const char PAGE_INFO[] PROGMEM =
     <h3>Task Stacks</h3>
     <div class="metric"><span class="metric-label">webTask</span><span class="metric-value" id="task-web">-</span></div>
     <div class="metric"><span class="metric-label">mqttTask</span><span class="metric-value" id="task-mqtt">-</span></div>
+    <div class="metric"><span class="metric-label">timeTask</span><span class="metric-value" id="task-time">-</span></div>
   </div>
 
   <div class="card">
@@ -203,7 +204,7 @@ function fetchFs(){
 }
 function fetchTasks(){
   fetch('/api/tasks').then(function(r){return r.json();}).then(function(d){
-    [['webTask','task-web'],['mqttTask','task-mqtt']].forEach(function(p){
+    [['webTask','task-web'],['mqttTask','task-mqtt'],['timeTask','task-time']].forEach(function(p){
       var b=d[p[0]]||0;
       var el=document.getElementById(p[1]);
       el.textContent=stackFmt(b);

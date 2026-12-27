@@ -186,7 +186,6 @@ void setupOTA() {
     otaInProgress = false;
     drawError();
     delay(3000);
-    timeSynced = false;
   });
   ArduinoOTA.begin();
   otaStarted = true;

@@ -1005,7 +1005,7 @@ void loopDisplay() {
   lastUpdate = millis();
 
   struct tm t;
-  if (!getLocalTime(&t)) return;
+  if (!getLocalTime(&t, 5)) return;
 
   // Animated face 4 paints all pixels itself — skip clear to avoid WS2812B glitches
   if ((clockFace % CLOCK_FACE_COUNT) != 4) FastLED.clear();

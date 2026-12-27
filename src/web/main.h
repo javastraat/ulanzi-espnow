@@ -112,7 +112,7 @@ function poll(){
     document.getElementById('sub').textContent=d.ip;
     document.getElementById('clk').textContent=d.time_synced?d.time:'--:--:--';
     document.getElementById('sync-lbl').textContent=
-      d.pocsag_synced?'synced':d.time_synced?'from RTC':'waiting for sync...';
+      ({internet:'from the internet',hotspot:'from the hotspot',rtc:'from the clock chip'})[d.time_source]||'waiting for the time...';
     document.getElementById('mode-lbl').textContent='mode: '+(d.display_mode||'clock');
     if(d.sht31_available){
       document.getElementById('row-temp').style.display='';

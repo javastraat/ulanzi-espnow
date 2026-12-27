@@ -11,6 +11,7 @@
 #include "globals.h"
 #include "buzzer.h"
 #include "sensor.h"
+#include "net_time.h"
 #include "nvs_settings.h"
 #include "web_server.h"
 #include "display.h"
@@ -79,7 +80,7 @@ bool injectDisplayMessage(const char* text, const char* iconFile, bool beep, uin
   wsPocsagLog[wsPocsagHead].ric = ric;
   strncpy(wsPocsagLog[wsPocsagHead].msg, pocsagMsg, POCSAG_MSG_MAX_LEN);
   wsPocsagLog[wsPocsagHead].msg[POCSAG_MSG_MAX_LEN] = '\0';
-  { struct tm _t; if (getLocalTime(&_t)) snprintf(wsPocsagLog[wsPocsagHead].ts, 9, "%02d:%02d:%02d", _t.tm_hour, _t.tm_min, _t.tm_sec); else wsPocsagLog[wsPocsagHead].ts[0] = '\0'; }
+  { struct tm _t; if (getLocalTime(&_t, 5)) snprintf(wsPocsagLog[wsPocsagHead].ts, 9, "%02d:%02d:%02d", _t.tm_hour, _t.tm_min, _t.tm_sec); else wsPocsagLog[wsPocsagHead].ts[0] = '\0'; }
   wsPocsagHead = (wsPocsagHead + 1) % POCSAG_LOG_SIZE;
   if (wsPocsagFill < POCSAG_LOG_SIZE) wsPocsagFill++;
 
@@ -91,7 +92,7 @@ bool injectDisplayMessage(const char* text, const char* iconFile, bool beep, uin
 static void _logMsgEntry(WsMsgEntry* log, uint8_t& head, uint8_t& fill, uint32_t& count, const char* msg) {
   strncpy(log[head].msg, msg, POCSAG_MSG_MAX_LEN);
   log[head].msg[POCSAG_MSG_MAX_LEN] = '\0';
-  { struct tm t; if (getLocalTime(&t)) snprintf(log[head].ts, 9, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec); else log[head].ts[0] = '\0'; }
+  { struct tm t; if (getLocalTime(&t, 5)) snprintf(log[head].ts, 9, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec); else log[head].ts[0] = '\0'; }
   head = (head + 1) % POCSAG_LOG_SIZE;
   if (fill < POCSAG_LOG_SIZE) fill++;
   count++;
@@ -127,7 +128,7 @@ static const char* functionalNameRx(uint8_t f) {
 
 // Parse time beacon from RIC 224.
 // Message format: "YYYYMMDDHHMMSS" + "YYMMDDHHmmSS"
-// Calls settimeofday() to set the system clock.
+// Local time. Only used while the clock has no internet time.
 static void applyPocsagTime(const char* msg) {
   size_t len = strlen(msg);
   if (len < 26) {
@@ -145,14 +146,10 @@ static void applyPocsagTime(const char* msg) {
   memcpy(tmp, d +  8, 2); t.tm_min  = atoi(tmp);
   memcpy(tmp, d + 10, 2); t.tm_sec  = atoi(tmp) + 1;  // +1 sec to compensate for processing delay
 
-  time_t epoch = mktime(&t);
-  struct timeval tv = { .tv_sec = epoch, .tv_usec = 0 };
-  settimeofday(&tv, nullptr);
-  timeSynced   = true;
-  pocsagSynced = true;
-
-  if (rtcAvailable)
-    ds1307Write(t);
+  if (!timeFromHotspot(t)) {
+    DLOG("[TIME] Message for RIC %lu not used, the clock has internet time\n", (unsigned long)timePocRic);
+    return;
+  }
 
   LOG("[TIME] Set from POCSAG RIC %lu: %04d-%02d-%02d %02d:%02d:%02d%s\n",
     (unsigned long)timePocRic,
@@ -212,7 +209,7 @@ void injectEspNow2Message(const char* msg, uint32_t msgId, uint8_t appId, uint8_
       relay[0], relay[1], relay[2], relay[3], relay[4], relay[5]);
   else
     e.relay[0] = '\0';
-  { struct tm t; if (getLocalTime(&t)) snprintf(e.ts, 9, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec); else e.ts[0] = '\0'; }
+  { struct tm t; if (getLocalTime(&t, 5)) snprintf(e.ts, 9, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec); else e.ts[0] = '\0'; }
 
   wsEspNow2Head = (wsEspNow2Head + 1) % POCSAG_LOG_SIZE;
   if (wsEspNow2Fill < POCSAG_LOG_SIZE) wsEspNow2Fill++;
@@ -509,7 +506,7 @@ void onReceive(const esp_now_recv_info_t* info, const uint8_t* inData, int inLen
     wsPocsagLog[wsPocsagHead].ric = pkt.ric;
     strncpy(wsPocsagLog[wsPocsagHead].msg, pkt.message, POCSAG_MSG_MAX_LEN);
     wsPocsagLog[wsPocsagHead].msg[POCSAG_MSG_MAX_LEN] = '\0';
-    { struct tm _t; if (getLocalTime(&_t)) snprintf(wsPocsagLog[wsPocsagHead].ts, 9, "%02d:%02d:%02d", _t.tm_hour, _t.tm_min, _t.tm_sec); else wsPocsagLog[wsPocsagHead].ts[0] = '\0'; }
+    { struct tm _t; if (getLocalTime(&_t, 5)) snprintf(wsPocsagLog[wsPocsagHead].ts, 9, "%02d:%02d:%02d", _t.tm_hour, _t.tm_min, _t.tm_sec); else wsPocsagLog[wsPocsagHead].ts[0] = '\0'; }
     wsPocsagHead = (wsPocsagHead + 1) % POCSAG_LOG_SIZE;
     if (wsPocsagFill < POCSAG_LOG_SIZE) wsPocsagFill++;
     LOG("[RX-POCSAG #%lu] RIC=%-10lu  enc=%-7s  msg='%s'\n",

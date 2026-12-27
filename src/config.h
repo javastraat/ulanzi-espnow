@@ -57,6 +57,14 @@
 
 
 // ============================================================
+// Internet time — defaults, change them on the Settings page.
+// The time zone is a POSIX rule, summer time included.
+// ============================================================
+#define TIME_SERVER_DEFAULT  "pool.ntp.org"
+#define TIME_ZONE_DEFAULT    "CET-1CEST,M3.5.0,M10.5.0/3"  // Netherlands, Central Europe
+
+
+// ============================================================
 // Time beacon
 // POCSAG RIC that carries "YYYYMMDDHHMMSS<YYMMDDHHmmSS>" messages
 // ============================================================

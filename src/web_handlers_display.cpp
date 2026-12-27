@@ -18,6 +18,7 @@
 #include "nvs_settings.h"
 #include "mqtt.h"
 #include "sensor.h"
+#include "net_time.h"
 #include "buttons.h"
 #include "receiver.h"
 
@@ -53,7 +54,7 @@ void registerDisplayHandlers() {
   webServer.on("/api/status", HTTP_GET, []() {
     char json[2500];
     struct tm t;
-    bool hasTm = getLocalTime(&t);
+    bool hasTm = getLocalTime(&t, 5);
     char timeStr[12] = "--:--:--";
     if (hasTm) snprintf(timeStr, sizeof(timeStr), "%02d:%02d:%02d",
                         t.tm_hour, t.tm_min, t.tm_sec);
@@ -99,7 +100,7 @@ void registerDisplayHandlers() {
     snprintf(json, sizeof(json),
       "{\"hostname\":\"%s\",\"role\":\"%s\",\"ip\":\"%s\","
       "\"channel\":%d,\"uptime\":%lu,"
-      "\"time_synced\":%s,\"pocsag_synced\":%s,\"time\":\"%s\","
+      "\"time_synced\":%s,\"pocsag_synced\":%s,\"time_source\":\"%s\",\"time\":\"%s\","
       "\"dmr_count\":%lu,\"pocsag_count\":%lu,"
       "\"pocsag_log\":%s,"
       "\"brightness\":%d,\"auto_brightness\":%s,\"ldr_raw\":%d,"
@@ -118,6 +119,7 @@ void registerDisplayHandlers() {
       millis() / 1000,
       timeSynced   ? "true" : "false",
       pocsagSynced ? "true" : "false",
+      timeSourceName(),
       timeStr,
       (unsigned long)wsCountDmr,
       (unsigned long)wsCountPocsag,
@@ -256,9 +258,7 @@ void registerDisplayHandlers() {
   });
 
   webServer.on("/api/rtc/clear", HTTP_POST, []() {
-    if (rtcAvailable) ds1307Stop();  // stop oscillator so setupRTC() skips time restore on next boot
-    timeSynced   = false;
-    pocsagSynced = false;
+    clearTime();                // done in loopTime(), which asks the internet again right away
     displayMode  = MODE_CLOCK;  // ensure scanner is visible immediately
     webServer.send(200, "application/json", "{\"ok\":true}");
   });

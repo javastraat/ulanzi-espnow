@@ -11,6 +11,7 @@
 #include "web_handlers_system.h"
 #include "globals.h"
 #include "nvs_settings.h"
+#include "net_time.h"
 #include "display.h"
 #include <Preferences.h>
 #include "mqtt.h"
@@ -224,11 +225,13 @@ void registerSystemHandlers() {
   webServer.on("/api/tasks", HTTP_GET, []() {
     TaskHandle_t webH  = xTaskGetHandle("webTask");
     TaskHandle_t mqttH = xTaskGetHandle("mqttTask");
+    TaskHandle_t timeH = xTaskGetHandle("timeTask");
     char buf[128];
     snprintf(buf, sizeof(buf),
-      "{\"webTask\":%lu,\"mqttTask\":%lu}",
+      "{\"webTask\":%lu,\"mqttTask\":%lu,\"timeTask\":%lu}",
       webH  ? (unsigned long)(uxTaskGetStackHighWaterMark(webH)  * sizeof(StackType_t)) : 0,
-      mqttH ? (unsigned long)(uxTaskGetStackHighWaterMark(mqttH) * sizeof(StackType_t)) : 0);
+      mqttH ? (unsigned long)(uxTaskGetStackHighWaterMark(mqttH) * sizeof(StackType_t)) : 0,
+      timeH ? (unsigned long)(uxTaskGetStackHighWaterMark(timeH) * sizeof(StackType_t)) : 0);
     webServer.send(200, "application/json", buf);
   });
 
@@ -257,6 +260,46 @@ void registerSystemHandlers() {
     // MDNS.end()/begin() is unreliable on ESP32 — reboot applies the new name
     // via WiFi.setHostname() + MDNS.begin() from a clean state.
     webServer.send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
+  });
+
+  // ── Time: internet time, time zone, clock chip ───────────────────────────────
+  webServer.on("/api/time", HTTP_GET, []() {
+    char now[20] = "";
+    bool summer = false;
+    if (timeSynced) {
+      struct tm t;
+      time_t s = time(nullptr);
+      localtime_r(&s, &t);
+      summer = t.tm_isdst > 0;
+      strftime(now, sizeof(now), "%Y-%m-%d %H:%M:%S", &t);
+    }
+    char buf[320];
+    snprintf(buf, sizeof(buf),
+      "{\"enabled\":%s,\"server\":\"%s\",\"tz\":\"%s\",\"time\":\"%s\",\"summer\":%s,"
+      "\"source\":\"%s\",\"last_sync\":%ld,\"rtc\":%s}",
+      ntpEnabled ? "true" : "false", ntpServer, timeZone, now, summer ? "true" : "false",
+      timeSourceName(), internetTimeAge(), rtcAvailable ? "true" : "false");
+    webServer.send(200, "application/json", buf);
+  });
+
+  // Send only what changes: enabled (0/1), server, tz (POSIX rule)
+  webServer.on("/api/time", HTTP_POST, []() {
+    bool   enabled = webServer.hasArg("enabled") ? webServer.arg("enabled") == "1" : ntpEnabled;
+    String server  = webServer.hasArg("server")  ? webServer.arg("server") : String(ntpServer);
+    String zone    = webServer.hasArg("tz")      ? webServer.arg("tz")     : String(timeZone);
+    server.trim();
+    zone.trim();
+    if (!validTimeServer(server.c_str())) {
+      webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"Time server: 1-63 characters, a-z 0-9 . -\"}");
+      return;
+    }
+    if (!validTimeZone(zone.c_str())) {
+      webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"Time zone: a POSIX rule of 4-47 characters\"}");
+      return;
+    }
+    configureTime(enabled, server.c_str(), zone.c_str());
+    saveSettings();
+    webServer.send(200, "application/json", "{\"ok\":true}");
   });
 
   // ── Firmware info (version, build, OTA status, partition, per-slot versions) ─

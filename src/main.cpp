@@ -11,7 +11,8 @@
  *
  * Receives DMRD Homebrew + POCSAG packets from the MMDVM hotspot via ESP-NOW.
  * Tries to join WiFi (same router as hotspot = same channel).
- * Syncs clock from POCSAG RIC 224 time-beacon ("YYYYMMDDHHMMSS<YYMMDDHHmmSS>").
+ * Takes the time from the internet (time zone on the Settings page), or from POCSAG RIC 224
+ * time messages ("YYYYMMDDHHMMSS<YYMMDDHHmmSS>").
  * ArduinoOTA + web status page always active when WiFi is up.
  *
  * Configure modes and display settings in config.h.
@@ -23,6 +24,7 @@
  *   buttons.h/.cpp       — debounced button handler
  *   display.h/.cpp       — LED matrix fonts, drawing helpers, display loop
  *   filesystem.h/.cpp    — LittleFS initialisation
+ *   net_time.h/.cpp      — time zone, internet time, clock chip
  *   nvs_settings.h/.cpp  — NVS Preferences load/save
  *   receiver.h/.cpp      — ESP-NOW receive callback + POCSAG processing
  *   sensor.h/.cpp        — DS1307 RTC + SHT31 temperature/humidity
@@ -40,6 +42,7 @@
 #include "menu.h"
 #include "filesystem.h"
 #include "nvs_settings.h"
+#include "net_time.h"
 #include "improv_wifi.h"
 #include "receiver.h"
 #include "sensor.h"
@@ -163,7 +166,7 @@ WebServer     webServer(80);
 QueueHandle_t pocsagRxQueue  = nullptr;
 
 // Shared runtime state
-bool          timeSynced     = false;  // true once clock is running (RTC or POCSAG)
+bool          timeSynced     = false;  // true once the clock has a time (internet, hotspot or RTC)
 bool          pocsagSynced   = false;  // true only after POCSAG RIC 224 has confirmed time
 volatile bool otaInProgress      = false;
 volatile bool otaAwaitingConfirm = false;
@@ -284,6 +287,7 @@ void setup() {
   loadWifiSlots();                    // load WiFi slots + AP config from NVS
   FastLED.setBrightness(currentBrightness);  // apply saved brightness before first display tick
   drawBootScreen();
+  setupTimeZone();                    // before setupRTC(): the clock chip holds local time
   setupRTC();
   setupSHT31();   // probe 0x44; Wire already started by setupRTC()
   setupBuzzer();
@@ -322,6 +326,7 @@ void setup() {
 #endif
 
   screensaverIdleStart = millis();  // start idle countdown from boot
+  setupInternetTime();  // starts timeTask on Core 0
   initWebTask();   // starts webTask  on Core 0 (ArduinoOTA.handle + webServer.handleClient)
   initMqttTask();  // starts mqttTask on Core 0 (connects after WiFi settles)
   LOG("[RTOS] webTask + mqttTask started on core 0\n");
@@ -366,6 +371,7 @@ void loop() {
 #endif
 
   improvLoop();
+  loopTime();
   loopButtons();
   loopMenu();
   loopBrightness();

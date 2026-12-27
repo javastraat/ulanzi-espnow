@@ -31,7 +31,8 @@ More detail: [Reference](docs/REFERENCE.md) (web API, all settings, how the code
 
 ## What it does
 
-- **Clock** with six faces: calendar, classic, weekday, big digits, big animated digits, and binary.
+- **Clock** with six faces: calendar, classic, weekday, big digits, big animated digits, and binary. The time comes from
+  the internet, with your time zone and automatic summer time.
 - **Pager messages (POCSAG)** straight from an MMDVM hotspot over ESP-NOW, or passed on by the mesh.
 - **UniversalMesh**: the clock is a node in your mesh. With the Home key of your coordinator it uses UniversalMesh v2:
   readings go out encrypted, and messages on your Home channel appear on the display.
@@ -44,7 +45,8 @@ More detail: [Reference](docs/REFERENCE.md) (web API, all settings, how the code
 
 ## Install
 
-1. Open the **[web flasher](https://javastraat.github.io/ulanzi-espnow/)** in Chrome or Edge on a computer.
+1. Open the **[web flasher](https://javastraat.github.io/ulanzi-espnow/)** in Chrome or Edge on a computer, and choose the
+   8 MB or 4 MB version.
 2. Connect the clock with a USB-C data cable and click **Connect and install**.
 3. Pick your WiFi network and enter the password. The clock restarts and shows its address.
 
@@ -60,15 +62,16 @@ Open the address of the clock in your browser. The address also scrolls over the
 | What | Where |
 |---|---|
 | **Change the standard passwords** of the access point and of wireless updates. Everyone can read them in the source code. | WiFi, Firmware |
+| **Choose your time zone.** The standard setting is Central Europe (the Netherlands). | Settings |
 | **Join your mesh:** switch on UniversalMesh and enter the Home key of your coordinator | UniversalMesh |
 | **Receive pager messages** from your hotspot | UniversalMesh |
 | **Choose icons** for messages, temperature, humidity and battery | Files |
 | **Choose a clock face**, colors and which screens rotate | Display |
 | **Connect Home Assistant** | MQTT |
 
-**Setting the time:** the clock has a built-in time chip (RTC) and is set by a POCSAG time message (RIC 224), either
-straight from your hotspot or through the mesh. It doesn't get the time from the internet. As long as it has no time, a
-blue light moves over the display.
+**The time** comes from the internet as soon as the clock is on your WiFi. Without internet, the clock uses the time
+messages (POCSAG RIC 224) from your MMDVM hotspot, straight or through the mesh. The built-in clock chip (RTC) keeps the
+time through a restart. As long as the clock has no time, a blue light moves over the display.
 
 **Same WiFi channel:** ESP-NOW only works when the clock and the sender (hotspot or coordinator) are on the same 2.4 GHz
 channel. The easiest way is to put them on the same WiFi network.
@@ -111,7 +114,8 @@ With curl:
 curl -X POST http://ulanzi-espnow.local/api/display/message -d "text=Dinner is ready" -d "icon=/icons/1077.jpg" -d "beep=true"
 ```
 
-`icon` and `beep` are optional. The icon has to be on the clock already, see the Files page.
+`ulanzi-espnow` is the standard name of the clock. Did you choose another name on the Settings page? Then use that one, or
+the IP address. `icon` and `beep` are optional. The icon has to be on the clock already, see the Files page.
 
 With MQTT, to the topic `ulanzi/text/display_message/set` (`ulanzi` is the node ID on the MQTT page):
 
@@ -149,9 +153,9 @@ Make a copy of your settings now and then on the **Backup** page. The file conta
 
 ## Hardware
 
-Made for the **Ulanzi TC001**: ESP32 with 8 MB flash, 32×8 LEDs, three buttons, buzzer, light sensor, battery, clock chip
-(DS1307) and temperature/humidity sensor (SHT31). There is also a version for boards with 4 MB flash and the same
-wiring. The pins are in the [reference](docs/REFERENCE.md#hardware-and-pins).
+Made for the **Ulanzi TC001**: ESP32, 32×8 LEDs, three buttons, buzzer, light sensor, battery, clock chip (DS1307) and
+temperature/humidity sensor (SHT31). There is an 8 MB and a 4 MB version, for the size of the flash memory in the clock.
+The pins are in the [reference](docs/REFERENCE.md#hardware-and-pins).
 
 ## Build it yourself
 
@@ -160,7 +164,7 @@ You need [PlatformIO](https://platformio.org/). It downloads all libraries by it
 ```bash
 git clone https://github.com/javastraat/ulanzi-espnow.git
 cd ulanzi-espnow
-pio run -e ulanzi-tc001-8mb -t upload     # 4 MB flash: ulanzi-tc001-4mb
+pio run -e ulanzi-tc001-8mb -t upload     # 4 MB version: ulanzi-tc001-4mb
 pio device monitor
 ```
 
@@ -174,10 +178,11 @@ commits and pushes them; use `--no-commit` to only build.
 
 | Problem | Try this |
 |---|---|
-| A blue light keeps moving over the display | The clock has no time yet, see [First steps](#first-steps) |
+| A blue light keeps moving over the display | The clock has no time yet. Check that it is on your WiFi, and that **Internet Time** is on and the time server is right on the Settings page |
+| The time is one or more hours off | Choose your time zone on the Settings page |
 | No messages from the hotspot or mesh | Check on the Info page that the clock is on the same WiFi channel, and on the UniversalMesh page that receiving is switched on |
 | Home channel keeps searching | The Home key and channel name must be exactly the same as on the coordinator |
-| Clock not found at `.local` | Use its IP address: press the middle button long, go to **SHOW IP** and press right |
+| Clock not found at `.local` | Check the name on the Settings page, or use the IP address: press the middle button long, go to **SHOW IP** and press right |
 | WiFi changed | The clock starts its own network `Ulanzi-AP` when it can't connect. Open `http://192.168.4.1/wifi` |
 
 Something else? [Open an issue](https://github.com/javastraat/ulanzi-espnow/issues).

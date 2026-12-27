@@ -20,7 +20,7 @@ Everything in detail. New here? Start with the [README](../README.md).
 
 | Component | Detail |
 |---|---|
-| MCU | ESP32-WROOM-32D · Xtensa LX6 240 MHz · 8 MB Flash |
+| MCU | ESP32-WROOM-32D · Xtensa LX6 240 MHz · 8 MB or 4 MB flash |
 | LED Matrix | 32×8 WS2812B · serpentine wiring · GPIO32 |
 | Buzzer | Passive piezo · GPIO15 · LEDC PWM |
 | LDR | GL5516 ambient light sensor · GPIO35 |
@@ -44,7 +44,7 @@ Priority order (highest wins):
 | 6 | **Temperature** | Button / auto-rotate | Dynamic zone color |
 | 6 | **Humidity** | Button / auto-rotate | Dynamic zone color |
 | 6 | **Battery** | Button / auto-rotate | Dynamic zone color |
-| — | **Scanner** | No time sync yet | Blue pulse |
+| — | **Scanner** | No time yet | Blue pulse |
 
 All steady-state colors (clock, POCSAG) and zone threshold colors (temp/hum/bat) are
 set on the Display page and saved on the clock.
@@ -82,13 +82,19 @@ Six selectable clock faces (choose one on the Display page):
 | Big animated | Large digits in moving rainbow colors, or in the colors of `/bigtime.gif` if you upload one |
 | Binary | Hours, minutes and seconds as rows of bits |
 
-Time source priority:
-1. DS1307 RTC at boot (if fitted and running).
-2. POCSAG time-beacon RIC 224 — the hotspot broadcasts `YYYYMMDDHHMMSS<YYMMDDHHmmSS>` periodically.
-3. UniversalMesh — if a forwarded POCSAG time-beacon arrives via the mesh, the clock and RTC are synced from it too (works even if direct POCSAG is disabled).
+### Where the time comes from
 
-After sync the RTC is updated and `pocsag_synced` is flagged in the API.
-Scanner animation (blue pulse) plays until the first sync arrives.
+1. **Internet** (SNTP): asked every 3 hours while the clock is on WiFi. Can be switched off on the Settings page.
+2. **Time message** on RIC 224, `YYYYMMDDHHMMSS<YYMMDDHHmmSS>` in local time: straight from the hotspot, or passed on by
+   UniversalMesh (works even if direct POCSAG is switched off). Not used if the internet gave the time less than 7 hours ago.
+3. **Clock chip** (DS1307, if fitted): after a restart, until one of the others gives the time.
+
+The scanner animation (blue pulse) plays as long as there is no time.
+
+The time zone is a POSIX rule, such as `CET-1CEST,M3.5.0,M10.5.0/3`, so summer time is automatic. The clock itself runs on
+UTC and the clock chip holds local time. The chip is set after every answer from the internet, after every time message that
+is used, and when summer time starts or ends. If you choose another time zone, internet time changes with it. A time from the
+hotspot or the clock chip was local time already, so it stays the same.
 
 ### Screensaver
 
@@ -114,7 +120,7 @@ The name (default `ULANZI`, max 8 characters) is configurable from the Settings 
 
 | RIC | Role |
 |---|---|
-| 224 | **Time beacon** — `YYYYMMDDHHMMSS<YYMMDDHHmmSS>` · sets the clock, in local time |
+| 224 | **Time beacon** — `YYYYMMDDHHMMSS<YYMMDDHHmmSS>` · sets the clock, in local time, while it has no internet time |
 | 8 | **Callsign** — transmitter ID; trailing digits are stripped before display |
 | 208 · 200 · 216 · 4520 · 4521 | **Excluded** — logged but never shown on the matrix |
 | *any other* | **Displayed** — static or scrolling depending on length |
@@ -191,7 +197,7 @@ All endpoints respond with JSON unless noted. POST bodies use
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/status` | Full JSON — hostname, role, IP, channel, uptime, time-sync flags, time, DMR/POCSAG counts, POCSAG log, brightness, LDR, battery, MAC, SSID, RSSI, free heap, buzzer settings, SHT31, display mode, rotate settings |
+| GET | `/api/status` | Full JSON — hostname, role, IP, channel, uptime, time-sync flags, time source, time, DMR/POCSAG counts, POCSAG log, brightness, LDR, battery, MAC, SSID, RSSI, free heap, buzzer settings, SHT31, display mode, rotate settings |
 | GET | `/api/leds` | 256-pixel RRGGBB hex string (`RRGGBBRRGGBB…`) for live canvas rendering |
 
 ### Brightness
@@ -305,6 +311,20 @@ curl -X POST http://ulanzi-espnow.local/api/display/message \
 | GET | `/api/mdnsname` | — | Current mDNS/OTA hostname |
 | POST | `/api/mdnsname` | `name=mydevice` | Set mDNS/OTA hostname (1–31 chars, a-z 0-9 -) · reboot to apply |
 
+### Time
+
+| Method | Endpoint | Body params | Description |
+|---|---|---|---|
+| GET | `/api/time` | — | Settings and state: `enabled`, `server`, `tz`, `time` (local, empty = no time), `summer`, `source` (`internet`, `hotspot`, `rtc` or `none`), `last_sync` (seconds since the last answer from the internet, -1 = none), `rtc` (clock chip found) |
+| POST | `/api/time` | `enabled=1` `server=pool.ntp.org` `tz=CET-1CEST,M3.5.0,M10.5.0/3` | Change the settings, send only what changes. `tz` is a POSIX rule of 4–47 characters |
+| POST | `/api/rtc/clear` | — | Forget the time and stop the clock chip. With internet time on, the clock asks for the time again right away |
+
+A `+` in the time zone has to be encoded, which curl can do:
+
+```bash
+curl -X POST http://ulanzi-espnow.local/api/time --data-urlencode "tz=<+0545>-5:45"
+```
+
 ### UniversalMesh and pager messages
 
 | Method | Endpoint | Body params | Description |
@@ -404,10 +424,9 @@ The fields are under [Custom apps](#custom-apps).
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/sysinfo` | Chip model, revision, cores, CPU MHz, temp, heap, PSRAM, flash, sketch, MD5, partition, reset reason, SDK, Arduino version, mDNS status, build timestamp, webTask stack |
-| GET | `/api/tasks` | webTask and mqttTask free stack watermarks (bytes) |
+| GET | `/api/tasks` | webTask, mqttTask and timeTask free stack watermarks (bytes) |
 | GET | `/api/nvs/namespaces` | List all NVS namespaces |
 | GET | `/api/nvs/keys?ns=NAME` | List keys, types, and values in a namespace (sensitive values masked) |
-| POST | `/api/rtc/clear` | Stop DS1307 oscillator · reset time-sync flags · show scanner immediately (no reboot) |
 | POST | `/api/reboot` | Reboot immediately |
 | POST | `/api/factory-reset` | Clear all NVS settings and reboot |
 
@@ -478,7 +497,7 @@ Assistant and creates the following entities automatically.
 | `button.<ha_name>_btn_middle` | Button Middle | Show the last message again |
 | `button.<ha_name>_btn_right` | Button Right | Next screen |
 | `button.<ha_name>_reboot` | Reboot | Reboot device immediately |
-| `button.<ha_name>_clear_rtc` | Clear RTC | Stop DS1307 · reset time-sync · show scanner |
+| `button.<ha_name>_clear_rtc` | Clear RTC | Forget the time and stop the clock chip · internet time comes back by itself |
 
 `<ha_name>` is the **HA Device Name** on the MQTT page. Empty means the node ID, `ulanzi` by default.
 
@@ -518,6 +537,9 @@ flashing new firmware that adds a new key.
 | `recv_espnow2` | u8 | 0 | UniversalMesh receive mode enabled |
 | `home_name` | string | `"home"` | UniversalMesh v2 Home channel name |
 | `home_key` | string | `""` | Home key; empty = UniversalMesh v1 |
+| `ntp_en` | u8 | 1 | Internet time |
+| `ntp_server` | string | `"pool.ntp.org"` | Time server |
+| `tz` | string | `"CET-1CEST,M3.5.0,M10.5.0/3"` | Time zone, POSIX rule with summer time |
 | `ric_time` | u32 | 224 | Time-beacon RIC |
 | `ric_call` | u32 | 8 | Callsign RIC |
 | `ric_excl` | string | `"224,208,200,216,4520,4521"` | Excluded RICs (comma-separated) |
@@ -588,6 +610,7 @@ All source files live under `src/`. The project is built with PlatformIO.
 | `src/receiver.h/.cpp` | ESP-NOW callback · POCSAG/DMR/UniversalMesh processing · WiFi setup |
 | `src/mesh_home.h` | UniversalMesh v2 Home channel: finds the coordinator with the same Home key |
 | `src/improv_wifi.h/.cpp` | WiFi setup over USB from the web flasher (Improv Serial) |
+| `src/net_time.h/.cpp` | Time zone · internet time (SNTP) · which time counts · keeps the clock chip up to date |
 | `src/sensor.h/.cpp` | DS1307 RTC (direct I2C) · SHT31 temperature/humidity |
 | `src/buzzer.h/.cpp` | Non-blocking LEDC tone engine |
 | `src/buttons.h/.cpp` | Debounced button handler |
@@ -645,7 +668,13 @@ All source files live under `src/`. The project is built with PlatformIO.
   `getFsJpgSize(File)` overload takes `fs::File` by value, whose destructor closes the
   shared file handle before `drawFsJpg` can use it.
 - **I2C (DS1307 + SHT31)**: both devices share Wire and are accessed only from Core 1, so no
-  mutex is needed.
+  mutex is needed. The web pages, MQTT and the time client only set a flag; `loopTime()` does the rest.
+- **SNTP only runs while there is a network**, and `timeTask` calls `Network.hostByName()` once before it starts SNTP.
+  In Arduino core 3.x that function clears the DNS cache on its first call after "has an IP address" changes. If SNTP is
+  looking up its server at that moment, lwIP stops with an assert in `sys_untimeout`. Found by Fernando, PU2TQF, in the
+  community edition of the ESP32 MMDVM hotspot.
+- **Time zone list**: `ZONES` in `src/web/settings.h`, from the IANA time zone database (2026f). Countries change their
+  rules now and then.
 - **POCSAG display state** is written only from Core 1 via `processPocsagPacket()` called
   in `loop()`. The ESP-NOW callback on Core 0 uses `xQueueSendFromISR` to avoid data races.
 - **mDNS + OTA hostname** share a single `mdnsName` value from NVS. Both use it at boot:

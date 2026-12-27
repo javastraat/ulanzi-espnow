@@ -9,7 +9,9 @@
 #include "styles.h"
 #include "navigation.h"
 
-// ── Settings page (/settings): buzzer, device name, system ────────────────
+// ── Settings page (/settings): buzzer, device name, time, system ──────────
+// ZONES: POSIX rules from the IANA time zone database (2026f, public domain). Every rule is in the list once,
+// because the clock only remembers the rule.
 static const char PAGE_SETTINGS[] PROGMEM =
   "<!DOCTYPE html><html lang=\"en\">"
   "<head>"
@@ -102,6 +104,41 @@ static const char PAGE_SETTINGS[] PROGMEM =
     </div>
   </div>
 
+  <!-- Time -->
+  <div class="card">
+    <h3>Time</h3>
+    <div style="padding-bottom:10px;border-bottom:1px solid var(--border-color)">
+      <div id="time-now" style="font-size:1.25em;font-family:monospace;color:#00bcd4">-</div>
+      <div id="time-src" style="font-size:.78em;color:var(--text-muted);margin-top:2px;min-height:1em"></div>
+    </div>
+    <div class="metric" style="border-bottom:none">
+      <div>
+        <span class="metric-label">Internet Time</span>
+        <div style="font-size:.75em;color:var(--text-muted);margin-top:2px">Off, or no internet: the clock uses the time messages from your hotspot.</div>
+      </div>
+      <label class="switch" style="margin-left:12px">
+        <input type="checkbox" id="ntp-en" onchange="saveTime('enabled='+(this.checked?1:0))">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div style="margin-bottom:12px">
+      <div style="font-size:.82em;color:var(--text-muted);margin-bottom:6px">Time zone (summer time is automatic)</div>
+      <select id="tz" onchange="saveTime('tz='+encodeURIComponent(this.value))"
+              style="width:100%;background:var(--bg-secondary);color:var(--text-color);border:1px solid var(--border-color);border-radius:4px;padding:5px 8px;font-size:1em"></select>
+    </div>
+    <div style="margin-bottom:12px">
+      <div style="font-size:.82em;color:var(--text-muted);margin-bottom:6px">Time server</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input type="text" id="ntp-srv" maxlength="63" autocapitalize="off" autocorrect="off" spellcheck="false"
+               style="flex:1;min-width:0;background:var(--bg-secondary);color:var(--text-color);border:1px solid var(--border-color);border-radius:4px;padding:5px 8px;font-size:1em">
+        <button onclick="saveTime('server='+encodeURIComponent(document.getElementById('ntp-srv').value.trim()))" class="btn btn-info">Save</button>
+      </div>
+      <div id="time-status" style="font-size:.78em;color:#4caf50;margin-top:4px;min-height:1em"></div>
+    </div>
+    <button onclick="doClearRtc()" class="btn btn-warning" style="width:100%">Clear RTC &amp; Time Sync</button>
+    <div style="font-size:.75em;color:var(--text-muted);margin-top:3px">Forgets the time, also in the clock chip. A blue light moves over the display until the time is back.</div>
+  </div>
+
   <!-- System Actions -->
   <div class="card">
     <h3>System</h3>
@@ -115,10 +152,6 @@ static const char PAGE_SETTINGS[] PROGMEM =
           <input type="checkbox" id="debug-log-toggle" onchange="setDebugLog(this.checked)">
           <span class="slider"></span>
         </label>
-      </div>
-      <div>
-        <button onclick="doClearRtc()" class="btn btn-warning" style="width:100%">Clear RTC &amp; Time Sync</button>
-        <div id="rtc-status" style="font-size:.78em;margin-top:3px;min-height:1em;color:var(--text-muted)">Clears the DS1307 and resets sync flags. Scanner animation runs until the next time beacon.</div>
       </div>
       <div>
         <button onclick="doReboot()" class="btn btn-danger" style="width:100%">Reboot Device</button>
@@ -158,20 +191,97 @@ function testBuzzer(type){
     body:'type='+type+'&vol='+vol
   }).catch(function(){});
 }
+var ZONES=[
+['UTC','UTC0'],
+['UK, Ireland (London)','GMT0BST,M3.5.0/1,M10.5.0'],
+['Portugal (Lisbon)','WET0WEST,M3.5.0/1,M10.5.0'],
+['Central Europe (NL, BE, DE, FR, ES, IT, PL, ...)','CET-1CEST,M3.5.0,M10.5.0/3'],
+['Eastern Europe (GR, FI, RO, BG, UA, Baltics)','EET-2EEST,M3.5.0/3,M10.5.0/4'],
+['Turkey (Istanbul)','<+03>-3'],
+['Russia (Moscow)','MSK-3'],
+['Azores','<-01>1<+00>,M3.5.0/0,M10.5.0/1'],
+['West Africa (Lagos)','WAT-1'],
+['South Africa (Johannesburg)','SAST-2'],
+['East Africa (Nairobi)','EAT-3'],
+['Israel (Jerusalem)','IST-2IDT,M3.4.4/26,M10.5.0'],
+['Gulf (Dubai)','<+04>-4'],
+['Iran (Tehran)','<+0330>-3:30'],
+['Pakistan (Karachi)','PKT-5'],
+['India (Kolkata)','IST-5:30'],
+['Nepal (Kathmandu)','<+0545>-5:45'],
+['Bangladesh (Dhaka)','<+06>-6'],
+['Thailand, Vietnam, Indonesia West (Bangkok)','<+07>-7'],
+['China, Taiwan, Hong Kong, Singapore, Philippines','CST-8'],
+['Australia West (Perth)','AWST-8'],
+['Japan, Korea (Tokyo)','JST-9'],
+['Australia Central (Adelaide)','ACST-9:30ACDT,M10.1.0,M4.1.0/3'],
+['Australia North (Darwin)','ACST-9:30'],
+['Australia Queensland (Brisbane)','AEST-10'],
+['Australia East (Sydney, Melbourne)','AEST-10AEDT,M10.1.0,M4.1.0/3'],
+['New Zealand (Auckland)','NZST-12NZDT,M9.5.0,M4.1.0/3'],
+['Brazil (Sao Paulo, Brasilia, Rio), Argentina, Uruguay','<-03>3'],
+['Brazil Amazon (Manaus), Venezuela, Bolivia','<-04>4'],
+['Chile (Santiago)','<-04>4<-03>,M9.1.6/24,M4.1.6/24'],
+['Colombia, Peru, Ecuador (Bogota)','<-05>5'],
+['Atlantic (Puerto Rico)','AST4'],
+['Canada Atlantic (Halifax)','AST4ADT,M3.2.0,M11.1.0'],
+["Newfoundland (St. John's)",'NST3:30NDT,M3.2.0,M11.1.0'],
+['US / Canada Eastern (New York, Toronto)','EST5EDT,M3.2.0,M11.1.0'],
+['US Central (Chicago)','CST6CDT,M3.2.0,M11.1.0'],
+['Canada Manitoba (Winnipeg)','EST5'],
+['Mexico, Canada Alberta, Saskatchewan (Edmonton)','CST6'],
+['US Mountain (Denver)','MST7MDT,M3.2.0,M11.1.0'],
+['US Arizona, Canada BC, Yukon (Phoenix, Vancouver)','MST7'],
+['US Pacific (Los Angeles)','PST8PDT,M3.2.0,M11.1.0'],
+['Alaska (Anchorage)','AKST9AKDT,M3.2.0,M11.1.0'],
+['Hawaii (Honolulu)','HST10']];
+function fillZones(cur){
+  var sel=document.getElementById('tz'),known=false;
+  sel.textContent='';
+  ZONES.forEach(function(z){
+    sel.add(new Option(z[0],z[1]));
+    if(z[1]===cur)known=true;
+  });
+  if(!known)sel.add(new Option('Other: '+cur,cur));
+  sel.value=cur;
+}
+function ago(s){
+  return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min ago';
+}
+function showTime(form){
+  return fetch('/api/time').then(function(r){return r.json();}).then(function(d){
+    document.getElementById('time-now').textContent=d.time?d.time.slice(0,16):'Waiting for the time\u2026';
+    var x=[],from={internet:'From the internet, '+ago(d.last_sync),hotspot:'From the hotspot',rtc:'From the clock chip'}[d.source];
+    if(from)x.push(from);
+    if(d.summer)x.push('summer time');
+    if(d.enabled&&d.last_sync<0)x.push('no answer from the internet yet');
+    document.getElementById('time-src').textContent=x.join(' \u00b7 ');
+    if(!form)return;
+    document.getElementById('ntp-en').checked=d.enabled;
+    document.getElementById('ntp-srv').value=d.server;
+    fillZones(d.tz);
+  }).catch(function(){});
+}
+function timeMsg(t,ok){
+  var s=document.getElementById('time-status');
+  s.style.color=ok?'#4caf50':'#f44';
+  s.textContent=t;
+  clearTimeout(s.t);
+  s.t=setTimeout(function(){s.textContent='';},4000);
+}
+function saveTime(body){
+  fetch('/api/time',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
+  .then(function(r){return r.json();}).then(function(d){
+    timeMsg(d.ok?'Saved.':d.error,d.ok);
+    if(d.ok)setTimeout(function(){showTime(true);},500);
+  }).catch(function(){timeMsg('No answer from the clock.',false);});
+}
 function doClearRtc(){
-  showConfirm('Clear RTC and time sync? Scanner animation will run until the next time beacon.',function(){
-    var s=document.getElementById('rtc-status');
+  showConfirm('Clear RTC and time sync?\n\nWith internet time the time is back in a few seconds. Without it, the clock waits for the next time message from your hotspot.',function(){
     fetch('/api/rtc/clear',{method:'POST'}).then(function(){
-      s.style.color='#4caf50';
-      s.textContent='RTC cleared \u2714 Scanner running until next time beacon.';
-      setTimeout(function(){
-        s.style.color='var(--text-muted)';
-        s.textContent='Clears the DS1307 and resets sync flags. Scanner animation runs until the next time beacon.';
-      },5000);
-    }).catch(function(){
-      s.style.color='#f44336';
-      s.textContent='Error clearing RTC.';
-    });
+      timeMsg('Cleared.',true);
+      setTimeout(showTime,500);
+    }).catch(function(){timeMsg('No answer from the clock.',false);});
   });
 }
 function doReboot(){
@@ -246,6 +356,8 @@ function saveBootName(){
     document.getElementById('sld-bz-clk').value=d.buzzer_click_vol;
     document.getElementById('bz-clk-num').textContent=d.buzzer_click_vol;
   }).catch(function(){});
+  showTime(true);
+  setInterval(showTime,5000);
   fetch('/api/bootname').then(function(r){return r.json();}).then(function(d){
     if(d.name)document.getElementById('boot-name').value=d.name;
   }).catch(function(){});
