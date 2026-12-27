@@ -1,0 +1,17 @@
+{
+  "name": "Ulanzi UniversalMesh (4 MB)",
+  "version": "20261227_ULANZI",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 30,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "boot/bootloader_4mb.bin", "offset": 4096 },
+        { "path": "boot/partitions_4mb.bin", "offset": 32768 },
+        { "path": "boot/boot_app0.bin", "offset": 57344 },
+        { "path": "https://raw.githubusercontent.com/javastraat/ulanzi-espnow/main/firmware/update_4mb.bin", "offset": 65536 }
+      ]
+    }
+  ]
+}
