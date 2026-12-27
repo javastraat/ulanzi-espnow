@@ -16,3 +16,5 @@
 **/settings.local.json
 /build-firmware.sh
 /buid/*
+.claude/*
+.claude/
